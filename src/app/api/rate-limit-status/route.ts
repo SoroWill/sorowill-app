@@ -60,7 +60,7 @@ async function handleGET(request: Request) {
   // Peek at the current bucket without debiting a request; we do that by
   // checking against the status endpoint's own namespace so general quota
   // is never consumed by a status poll.
-  const result = checkRateLimit('rate-limit-status', ip);
+  const result = checkRateLimit(`rate-limit-status:${ip}`);
 
   const resetInSeconds = Math.max(0, Math.ceil(result.resetMs / 1000));
   const resetAt = new Date(Date.now() + result.resetMs).toISOString();

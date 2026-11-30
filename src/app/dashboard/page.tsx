@@ -13,12 +13,21 @@ import { formatError, formatLoadError, classifyCheckInError, formatCheckInError,
 import { withTimeout } from '@/lib/timeout';
 import { getUserBalance } from '@/lib/balance';
 import { exportFileName, exportWillsToCSV, exportWillsToJSON, exportWillToPdf } from '@/lib/willExport';
-import { loadDashboardTab, saveDashboardTab } from '@/lib/dashboardTab';
+import {
+  loadDashboardTab,
+  saveDashboardTab,
+  loadDashboardFilters,
+  saveDashboardFilters,
+  clearDashboardFilters,
+  DEFAULT_DASHBOARD_FILTERS,
+  type DashboardFilters,
+} from '@/lib/dashboardTab';
 import { nextCheckinDeadline, graceDeadline } from '@/lib/deadlines';
 import { useToast } from '@/components/Toast';
 import { useBatchTopUp } from '@/hooks/useBatchTopUp';
 import { useKeyboardShortcuts } from '@/lib/useKeyboardShortcuts';
 import { useRefreshOnVisible } from '@/lib/useRefreshOnVisible';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { getCachedWills, isWillsCacheFresh, setCachedWills } from '@/lib/willsCache';
 import {
   activityLogFileName,
@@ -32,6 +41,8 @@ import { TransactionHistory } from '@/components/TransactionHistory';
 import { WillCard } from '@/components/WillCard';
 import { CountdownTimer } from '@/components/CountdownTimer';
 import { RateLimitStatusBadge } from '@/components/RateLimitStatusBadge';
+import { NetworkStatusMonitor } from '@/components/NetworkStatusMonitor';
+import { getRolesForAddress, hasPermission } from '@/lib/rbac';
 
 // Only shown in multi-select mode, so it is loaded when first needed rather than with the page.
 const BatchTopUpPanel = dynamic(() => import('@/components/BatchTopUpPanel').then((mod) => mod.BatchTopUpPanel));
@@ -65,6 +76,34 @@ const STATUS_FILTERS: StatusFilter[] = [
   WillStatus.Released,
   WillStatus.Cancelled,
 ];
+
+/** Maps the richer `StatusFilter` to the abstract vocabulary `dashboardTab.ts` persists. */
+function toDashboardFilterStatus(filter: StatusFilter): DashboardFilters['status'] {
+  switch (filter) {
+    case 'all':
+      return 'all';
+    case WillStatus.Active:
+      return 'active';
+    case WillStatus.Triggered:
+      return 'pending';
+    case WillStatus.Released:
+    case WillStatus.Cancelled:
+      return 'completed';
+  }
+}
+
+function fromDashboardFilterStatus(status: DashboardFilters['status']): StatusFilter {
+  switch (status) {
+    case 'all':
+      return 'all';
+    case 'active':
+      return WillStatus.Active;
+    case 'pending':
+      return WillStatus.Triggered;
+    case 'completed':
+      return WillStatus.Released;
+  }
+}
 
 function formatTimeAgo(date: Date): string {
   const now = new Date();
@@ -133,19 +172,19 @@ function DashboardPageOld() {
   useEffect(() => {
     const filters = loadDashboardFilters();
     setSearch(filters.search);
-    setStatusFilter(filters.statusFilter as StatusFilter);
+    setStatusFilter(fromDashboardFilterStatus(filters.status));
   }, []);
 
   // Persist filter changes so they survive a refresh or a new session.
   useEffect(() => {
-    const filters: DashboardFilters = { search, statusFilter };
+    const filters: DashboardFilters = { search, status: toDashboardFilterStatus(statusFilter) };
     saveDashboardFilters(filters);
   }, [search, statusFilter]);
 
   const handleClearFilters = useCallback(() => {
     clearDashboardFilters();
     setSearch(DEFAULT_DASHBOARD_FILTERS.search);
-    setStatusFilter(DEFAULT_DASHBOARD_FILTERS.statusFilter as StatusFilter);
+    setStatusFilter(fromDashboardFilterStatus(DEFAULT_DASHBOARD_FILTERS.status));
   }, []);
   const [ownedWills, setOwnedWills] = useState<Will[]>([]);
   const [inheritingWills, setInheritingWills] = useState<Will[]>([]);

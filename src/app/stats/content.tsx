@@ -13,19 +13,6 @@ interface ProtocolStats {
   completedInheritances: number;
 }
 
-/** Formats a check-in timestamp for display, or a placeholder when there is none. */
-function formatTimestamp(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return 'No check-ins yet';
-  return new Date(value).toLocaleString();
-}
-
-interface UserInsights {
-  willCount: number;
-  totalBalance: string;
-  lastCheckIn: number | null;
-  upcomingDeadlines: { id: number; deadline: number }[];
-}
-
 /**
  * Compute protocol stats from a list of wills using the real SDK fields:
  * `status` (WillStatus) for the active/completed counts and `balance` (stroops)
@@ -95,7 +82,6 @@ const STATS_WS_URL = process.env.NEXT_PUBLIC_STATS_WS_URL || undefined;
 
 export function StatsContent() {
   const [stats, setStats] = useState<ProtocolStats | null>(null);
-  const [insights, setInsights] = useState<UserInsights | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -234,43 +220,6 @@ export function StatsContent() {
           </div>
         ))}
       </div>
-
-      {insights && (
-        <div className="rounded-lg border border-white/10 bg-white/5 p-6">
-          <h3 className="text-lg font-semibold text-will-light">Your Insights</h3>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium uppercase tracking-wider text-will-light/60">Your Wills</p>
-              <p className="mt-2 text-2xl font-bold text-will-light">{insights.willCount.toLocaleString()}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium uppercase tracking-wider text-will-light/60">Total Balance</p>
-              <p className="mt-2 text-2xl font-bold text-will-light">
-                {(BigInt(insights.totalBalance) / BigInt(1000000)).toString()} USDC
-              </p>
-            </div>
-            <div>
-              <p className="text-sm font-medium uppercase tracking-wider text-will-light/60">Last Check-in</p>
-              <p className="mt-2 text-2xl font-bold text-will-light">{formatTimestamp(insights.lastCheckIn)}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium uppercase tracking-wider text-will-light/60">Upcoming Deadlines</p>
-              {insights.upcomingDeadlines.length === 0 ? (
-                <p className="mt-2 text-sm text-will-light/50">No upcoming deadlines</p>
-              ) : (
-                <ul className="mt-2 space-y-1 text-sm text-will-light/70">
-                  {insights.upcomingDeadlines.map((d) => (
-                    <li key={d.id} className="flex justify-between gap-3">
-                      <span>Will #{d.id}</span>
-                      <span>{new Date(d.deadline * 1000).toLocaleDateString()}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       <div className="rounded-lg border border-white/10 bg-white/5 p-6">
         <h3 className="text-lg font-semibold text-will-light">About These Metrics</h3>

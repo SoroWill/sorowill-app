@@ -29,6 +29,19 @@ vi.mock('@sorowill/sdk', () => ({
   isFreighterInstalled: sdk.isFreighterInstalled,
 }));
 
+// `@stellar/freighter-api` talks to the extension over `window.postMessage`
+// with no response in jsdom; mock it directly so `safeGetWalletNetwork`'s
+// behavior is deterministic instead of depending on that protocol's timing.
+const freighterApi = vi.hoisted(() => ({
+  isConnected: vi.fn().mockResolvedValue({ isConnected: false }),
+  getNetwork: vi.fn().mockResolvedValue({ network: '', networkPassphrase: '' }),
+}));
+
+vi.mock('@stellar/freighter-api', () => ({
+  isConnected: freighterApi.isConnected,
+  getNetwork: freighterApi.getNetwork,
+}));
+
 import {
   checkWalletPublicKey,
   normalizeWalletNetwork,
@@ -171,14 +184,16 @@ describe('wallet adapters (#910)', () => {
     });
 
     it('resolves the wallet network when the wallet is connected', async () => {
-      vi.stubGlobal('window', {
-        ...globalThis.window,
-        freighter: { isConnected: true },
+      freighterApi.isConnected.mockResolvedValueOnce({ isConnected: true });
+      freighterApi.getNetwork.mockResolvedValueOnce({
+        network: 'TESTNET',
+        networkPassphrase: 'Test SDF Network ; September 2015',
       });
-      // safeGetWalletNetwork dynamically imports @stellar/freighter-api; the
-      // module is not installed in the test environment, so the adapter must
-      // degrade to null rather than throw.
-      await expect(safeGetWalletNetwork()).resolves.toBeNull();
+
+      await expect(safeGetWalletNetwork()).resolves.toEqual({
+        network: 'TESTNET',
+        networkPassphrase: 'Test SDF Network ; September 2015',
+      });
     });
   });
 

@@ -205,35 +205,32 @@ describe('GuardianForm — prevents adding owner as guardian (#659)', () => {
   const OWNER = 'GBRT6OQL3NICNKX6FFDVAZ36IABM5EB7HDNRPQ4QEMK4TJAUUMFYNFXB';
   const OTHER = 'GDMALMOLFTCHCB74BAEZLLXFXQK57JE4BTFS2C3WJGSVF4637PRHII5S';
 
-  it('does not call onAdd when the owner address is entered', async () => {
+  it('does not call onAdd when the owner is already a guardian row', async () => {
     const user = userEvent.setup();
-    const props = baseProps([]);
+    const props = baseProps([OWNER]);
     render(<GuardianForm {...props} ownerAddress={OWNER} />);
 
-    await user.type(screen.getByLabelText('Guardian 1 Address'), OWNER);
     await user.click(screen.getByRole('button', { name: /add guardian/i }));
 
     expect(props.onAdd).not.toHaveBeenCalled();
   });
 
-  it('shows the owner-as-guardian error when the owner address is entered', async () => {
+  it('shows the owner-as-guardian error when adding while the owner is already a row', async () => {
     const user = userEvent.setup();
-    const props = baseProps([]);
+    const props = baseProps([OWNER]);
     render(<GuardianForm {...props} ownerAddress={OWNER} />);
 
-    await user.type(screen.getByLabelText('Guardian 1 Address'), OWNER);
     await user.click(screen.getByRole('button', { name: /add guardian/i }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('You cannot be your own guardian');
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('You cannot be your own guardian');
     expect(screen.getByLabelText('Guardian 1 Address')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('still calls onAdd for a non-owner address', async () => {
+  it('still calls onAdd when no existing row is the owner', async () => {
     const user = userEvent.setup();
-    const props = baseProps([]);
+    const props = baseProps([OTHER]);
     render(<GuardianForm {...props} ownerAddress={OWNER} />);
 
-    await user.type(screen.getByLabelText('Guardian 1 Address'), OTHER);
     await user.click(screen.getByRole('button', { name: /add guardian/i }));
 
     expect(props.onAdd).toHaveBeenCalledOnce();

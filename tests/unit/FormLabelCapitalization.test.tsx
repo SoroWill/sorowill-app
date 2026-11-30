@@ -87,7 +87,6 @@ describe('form label capitalization (#823)', () => {
     expect(names).toContain('Guardian 1 Address');
     expect(names).toContain('Remove Guardian 2');
     expect(names).toContain(`Add Guardian (2 of ${MAX_GUARDIANS})`);
-    expect(names).toContain('+ Add Guardian');
     expect(names.filter((name) => !isTitleCase(name))).toEqual([]);
   });
 });

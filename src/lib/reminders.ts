@@ -3,6 +3,7 @@ export { dispatchReminderEmails, dispatchReminderBatch, dispatchDueReminders } f
 
 import { parseRetryAfter } from '@/lib/rate-limit';
 import type { NotificationChannel } from '@/lib/notificationChannels';
+import { encryptFields, decryptFields } from '@/lib/encryption';
 
 export type ReminderKind = 'well-before' | 'imminent';
 
@@ -87,6 +88,7 @@ export async function withReminderRateLimitRetry<T>(
 }
 
 export interface ReminderSubscription {
+  [key: string]: unknown;
   willId: string;
   email: string;
   owner: string;
@@ -114,6 +116,7 @@ export { escapeHtml } from '@/lib/html';
 import { escapeHtml } from '@/lib/html';
 
 export interface ReminderHistoryEntry {
+  [key: string]: unknown;
   willId: string;
   email: string;
   wellBeforeSentAt?: string;
@@ -396,7 +399,7 @@ async function readStore(): Promise<ReminderStore> {
     subscriptions: parsed.subscriptions ?? {},
     history: parsed.history ?? {},
     notifications: parsed.notifications ?? {},
-  };
+  });
 }
 
 async function writeStore(store: ReminderStore): Promise<void> {

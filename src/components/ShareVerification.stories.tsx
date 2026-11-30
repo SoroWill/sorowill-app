@@ -3,7 +3,7 @@ import { ShareVerification } from './ShareVerification';
 
 /** Replaces `navigator.share` for one story: present means a "Share Link" button, absent means "Copy Link". */
 function withShare(available: boolean): Decorator {
-  return (Story) => {
+  return function WithShare(Story) {
     Object.defineProperty(navigator, 'share', {
       value: available ? async () => {} : undefined,
       configurable: true,

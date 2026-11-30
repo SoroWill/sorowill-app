@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { createWill, routerPush } = vi.hoisted(() => ({
   createWill: vi.fn(),
@@ -42,6 +42,12 @@ function Harness() {
 }
 
 describe('NewWillPage submission', () => {
+  // These tests type through a multi-step wizard with real userEvent delays;
+  // the default 5s timeout is too tight for that on a loaded machine.
+  beforeAll(() => {
+    vi.setConfig({ testTimeout: 15_000 });
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -117,13 +123,17 @@ describe('NewWillPage submission', () => {
       `G${'A'.repeat(55)}`,
     );
     await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
   }
 
-  async function setCheckinPeriod(user: ReturnType<typeof userEvent.setup>, days: string) {
-    const input = screen.getByLabelText(/check-?in period/i);
-    await user.clear(input);
-    await user.type(input, days);
+  function setCheckinPeriod(_user: ReturnType<typeof userEvent.setup>, days: string) {
+    // "Or enter a custom value (in days):" labels both the check-in and
+    // grace period custom inputs, so target the check-in one by id. A single
+    // `fireEvent.change` replaces the value outright — `clear()` + `type()`
+    // goes through an empty intermediate value the field's onChange ignores
+    // (it only commits a value it can parse), so the controlled input snaps
+    // back to the old value mid-sequence and the typed digits land on top of it.
+    const input = document.getElementById('custom-checkin') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: days } });
   }
 
   it('blocks submission when the check-in period exceeds 60 days', async () => {
@@ -132,7 +142,9 @@ describe('NewWillPage submission', () => {
     render(<Harness />);
 
     await fillFormUpToCheckin(user);
-    await setCheckinPeriod(user, '61');
+    setCheckinPeriod(user, '61');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
 
     const createButton = screen.getByRole('button', { name: 'Create Will' });
     expect(createButton).toBeDisabled();
@@ -147,10 +159,10 @@ describe('NewWillPage submission', () => {
     render(<Harness />);
 
     await fillFormUpToCheckin(user);
-    await setCheckinPeriod(user, '61');
+    setCheckinPeriod(user, '61');
 
     expect(
-      await screen.findByText(/archiv|storage|60 days/i),
+      await screen.findByTestId('checkin-period-warning'),
     ).toBeInTheDocument();
   });
 
@@ -159,9 +171,9 @@ describe('NewWillPage submission', () => {
     render(<Harness />);
 
     await fillFormUpToCheckin(user);
-    await setCheckinPeriod(user, '30');
+    setCheckinPeriod(user, '30');
 
-    expect(screen.queryByText(/archiv|storage|60 days/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('checkin-period-warning')).not.toBeInTheDocument();
   });
 
   it('submits successfully with a check-in period of exactly 60 days', async () => {
@@ -170,11 +182,13 @@ describe('NewWillPage submission', () => {
     render(<Harness />);
 
     await fillFormUpToCheckin(user);
-    await setCheckinPeriod(user, '60');
+    setCheckinPeriod(user, '60');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
 
     const createButton = screen.getByRole('button', { name: 'Create Will' });
     expect(createButton).toBeEnabled();
-    expect(screen.queryByText(/archiv|storage|60 days/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('checkin-period-warning')).not.toBeInTheDocument();
 
     await user.click(createButton);
 

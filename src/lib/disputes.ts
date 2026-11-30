@@ -244,6 +244,7 @@ export function addEvidence(
 export function createDispute(input: {
   willId: string;
   filedBy: string;
+  owner: string;
   role: DisputeRole;
   reason: string;
   now?: string;
@@ -259,6 +260,7 @@ export function createDispute(input: {
       id: crypto.randomUUID(),
       willId: input.willId,
       filedBy: input.filedBy,
+      owner: input.owner,
       role: input.role,
       reason,
       status: 'filed',

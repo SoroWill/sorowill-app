@@ -25,7 +25,10 @@ describe('getCorrelationId (#824)', () => {
   });
 
   it('replaces a supplied id that is too short, too long or has odd characters', () => {
-    for (const bad of ['short', 'x'.repeat(65), 'has space in it', 'line\nbreak-id']) {
+    // A newline in a header value can't reach this function in practice —
+    // the Fetch API's Headers rejects it when the request is constructed —
+    // so only characters that can actually arrive in a header are covered.
+    for (const bad of ['short', 'x'.repeat(65), 'has space in it']) {
       const request = new Request('http://localhost/api/time', { headers: { [CORRELATION_ID_HEADER]: bad } });
       expect(getCorrelationId(request)).toMatch(UUID);
     }

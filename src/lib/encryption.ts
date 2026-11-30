@@ -18,7 +18,6 @@ const PREFIX = 'sorowill:v1';
 const ALGORITHM = 'aes-256-gcm';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
-const TAG_BYTES = 16;
 const MASTER_KEY_ENV = 'SOROWILL_ENCRYPTION_KEY';
 
 export class EncryptionError extends Error {
@@ -105,7 +104,7 @@ export function decryptString(sealed: string): string {
     throw new EncryptionError('Value is not an encrypted payload.');
   }
   const parts = sealed.split(':');
-  if (parts.length !== 7) {
+  if (parts.length !== 8) {
     throw new EncryptionError('Encrypted payload is malformed.');
   }
   const [, , wrappedCiphertext, wrappedIv, wrappedTag, iv, tag, ciphertext] = parts;

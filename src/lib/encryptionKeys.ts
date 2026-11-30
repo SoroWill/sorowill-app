@@ -1,7 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import { isValidOwnerAddress } from '@/lib/serverValidation';
-
 /**
  * Encryption key management for sensitive data (#903).
  *

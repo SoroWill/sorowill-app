@@ -12,6 +12,7 @@ import { ThemeProvider } from '@/components/ThemeProvider';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { HeaderContextArea } from '@/components/HeaderContextArea';
 import { TestnetBanner } from '@/components/TestnetBanner';
+import { PhishingWarningBanner } from '@/components/PhishingWarningBanner';
 import { getBranding } from '@/lib/branding';
 
 const RTL_LOCALES = ['ar', 'he'];
@@ -32,7 +33,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
 
   // Header/wallet controls call this when the session changes; bumping the
   // counter re-renders the layout so children see the new wallet state.
-  const [, setSessionVersion] = useState(0);
+  const [sessionVersion, setSessionVersion] = useState(0);
   const refreshWalletState = useCallback(() => setSessionVersion((version) => version + 1), []);
 
   const isDashboardActive = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
@@ -88,6 +89,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       <PhishingWarningBanner />
       <TestnetBanner />
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <Breadcrumbs pathname={pathname} />
         {willDeepLink && (
           <p className="mb-4 text-sm text-will-light/70">
             <a
@@ -98,7 +100,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             </a>
           </p>
         )}
-        {children}
+        <Fragment key={sessionVersion}>{children}</Fragment>
       </main>
       <footer className="border-t border-white/10 bg-will-dark/80 dark:bg-will-dark/80">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-6 text-sm text-will-light/70 sm:flex-row sm:px-6">

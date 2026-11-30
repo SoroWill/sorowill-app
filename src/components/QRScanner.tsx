@@ -183,18 +183,6 @@ export function QRScanner({ onResult, initialValue = '', className = '' }: QRSca
       }
     }
 
-    // qrcode npm fallback (server-imported lazily to avoid loading it on every page)
-    try {
-      const { default: Jimp } = await import('jimp').catch(() => ({ default: null }));
-      void Jimp; // qrcode pkg uses canvas directly; Jimp not needed here
-      const qrcodePkg = await import('qrcode').catch(() => null);
-      if (qrcodePkg) {
-        // qrcode doesn't expose a decode API — use jsQR instead when available
-      }
-    } catch {
-      // Both APIs unavailable; nothing to do
-    }
-
     if (mountedRef.current && scannerState === 'scanning') {
       rafRef.current = requestAnimationFrame(() => void decodeFrame());
     }

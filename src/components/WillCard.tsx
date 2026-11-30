@@ -190,6 +190,16 @@ function WillCardComponent({
     }
   }, [showEntitledShare, connectedAddress, will.balance, will.beneficiaries]);
 
+  // Guardian vote status for the connected user (#763).
+  const isGuardian = useMemo(
+    () =>
+      !!connectedAddress &&
+      (will.guardians ?? []).some((g) => g.toLowerCase() === connectedAddress.toLowerCase()),
+    [connectedAddress, will.guardians],
+  );
+  const guardianVotes = Number(will.guardianVotes ?? 0);
+  const voteStatus = isGuardian ? getGuardianVoteStatus(will, hasVoted) : null;
+
   function handlePrint() {
     window.print();
   }
@@ -250,6 +260,22 @@ function WillCardComponent({
           ) : null}
         </div>
 
+        {voteStatus ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs" aria-label="Your guardian vote status">
+            <span
+              className={`rounded-full border px-2 py-0.5 font-medium ${GUARDIAN_VOTE_STATUS_CLASS[voteStatus]}`}
+              role="status"
+              data-testid="guardian-vote-status"
+              data-status={voteStatus}
+            >
+              Your vote: {voteStatus}
+            </span>
+            <span className="text-will-light/60">
+              {Math.min(guardianVotes, GUARDIAN_THRESHOLD)}/{GUARDIAN_THRESHOLD} guardian votes
+            </span>
+          </div>
+        ) : null}
+
         {will.beneficiaries?.length ? (
           <ul
             aria-label="Beneficiaries"
@@ -281,7 +307,7 @@ function WillCardComponent({
                   and {hiddenBeneficiaries} more
                 </button>
               </li>
-            ))}
+            ) : null}
           </ul>
         ) : null}
 

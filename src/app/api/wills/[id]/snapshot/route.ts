@@ -6,6 +6,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { getNetwork, getSoroWillClient } from '@/lib/sorowill';
 import { isValidWillId } from '@/lib/willId';
 import { buildWillSnapshot, validateSnapshotTimestamp } from '@/lib/willSnapshot';
+import { parseCreatedAt } from '@/lib/deadlines';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,7 +138,7 @@ export const dynamic = 'force-dynamic';
  * follow the standardized schema: { error: { code, message } }.
  */
 async function handleGET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const rate = checkRateLimit('wills/snapshot', getClientIp(request));
+  const rate = checkRateLimit(`wills/snapshot:${getClientIp(request)}`);
   if (!rate.allowed) {
     return apiError('rate_limited', 'Too many requests');
   }

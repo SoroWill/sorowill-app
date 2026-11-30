@@ -31,11 +31,12 @@ describe('Footer', () => {
     expect(screen.getByRole('link', { name: 'Changelog' })).toHaveAttribute('href', '/changelog');
     expect(screen.getByRole('link', { name: 'Stats' })).toHaveAttribute('href', '/stats');
     expect(screen.getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '/faq');
+    expect(screen.getByRole('link', { name: 'Help Center' })).toHaveAttribute('href', '/help');
     expect(screen.getByText('MIT License')).toBeInTheDocument();
 
     // Verify all bullet separators are aria-hidden so screen readers ignore them
     const bullets = container.querySelectorAll('span[aria-hidden="true"]');
-    expect(bullets.length).toBe(6);
+    expect(bullets.length).toBe(7);
     bullets.forEach((bullet) => {
       expect(bullet.textContent).toBe('•');
     });
@@ -59,6 +60,7 @@ describe('Footer', () => {
     expect(screen.getByRole('link', { name: 'Registro de Cambios' })).toHaveAttribute('href', '/changelog');
     expect(screen.getByRole('link', { name: 'Estadísticas' })).toHaveAttribute('href', '/stats');
     expect(screen.getByRole('link', { name: 'Preguntas Frecuentes' })).toHaveAttribute('href', '/faq');
+    expect(screen.getByRole('link', { name: 'Centro de Ayuda' })).toHaveAttribute('href', '/help');
     expect(screen.getByText('Licencia MIT')).toBeInTheDocument();
   });
 });

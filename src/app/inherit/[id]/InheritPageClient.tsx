@@ -12,10 +12,16 @@ import { serverNow, syncServerClock } from '@/lib/serverClock';
 import { accountExists } from '@/lib/balance';
 import { getSafeBalance } from '@/lib/tokenDecimals';
 import { isValidStellarAddress } from '@/lib/guardianValidation';
+import {
+  type ClaimMode,
+  type ClaimEntry,
+  buildClaimEntries,
+  applyBatchResult,
+  applyIndividualResult,
+} from '@/lib/claimBatch';
 import { useToast } from '@/components/Toast';
 import { StatusBanner } from '@/components/StatusBanner';
 import { CopyAddress } from '@/components/CopyAddress';
-import { BeneficiaryRows } from '@/components/BeneficiaryRows';
 import { BeneficiaryAccountCheck, BeneficiaryNotificationPrefs } from '@/components/BeneficiaryPanels';
 
 function isValidWillId(id: string): boolean {

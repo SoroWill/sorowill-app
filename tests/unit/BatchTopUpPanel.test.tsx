@@ -71,7 +71,7 @@ describe('BatchTopUpPanel', () => {
   });
 
   it('submits the batch from the button', () => {
-    const props = renderPanel({ total: 10_000_000n });
+    const props = renderPanel({ total: 10_000_000n, amounts: { '1': '5', '2': '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit Batch Top-up' }));
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
   });

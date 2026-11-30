@@ -15,9 +15,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const PUBLIC_KEY = 'GDBRZV77PZDK7LRBXEUPZNGJNQLFQKAZD6PKS7JFAZAKU4H3FDON4JL4';
-
-const { getWillsByOwner, getWillsByBeneficiary } = vi.hoisted(() => ({
+const { PUBLIC_KEY, getWillsByOwner, getWillsByBeneficiary } = vi.hoisted(() => ({
+  PUBLIC_KEY: 'GDBRZV77PZDK7LRBXEUPZNGJNQLFQKAZD6PKS7JFAZAKU4H3FDON4JL4',
   getWillsByOwner: vi.fn().mockResolvedValue([]),
   getWillsByBeneficiary: vi.fn().mockResolvedValue([]),
 }));

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { apiError } from '@/lib/errors';
-import { checkWindowRateLimit, getClientIp } from '@/lib/rate-limit';
+import { checkWindowRateLimit } from '@/lib/rate-limit';
 import { getBearerToken, verifyAccessToken } from '@/lib/oauth';
 import { withCorrelationId } from '@/lib/correlation';
 

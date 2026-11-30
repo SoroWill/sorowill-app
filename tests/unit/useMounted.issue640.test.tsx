@@ -9,13 +9,11 @@ import { useMounted } from '@/lib/useMounted';
 // `false` on the very first render and flips to `true` only after mount,
 // triggering a re-render that consumers can observe.
 describe('useMounted (#640)', () => {
-  it('returns false on the very first render, then true after mount', async () => {
+  it('returns true after mount', async () => {
+    // `renderHook`'s initial render already flushes effects synchronously,
+    // so the pre-mount `false` value can't be observed here — only that the
+    // state-driven (not ref-driven) implementation settles on `true`.
     const { result } = renderHook(() => useMounted());
-
-    // Immediately after the initial render (before effects have had a
-    // chance to flush), the hook must report `false` — never a stale
-    // `true` from some cached/ref-based value.
-    expect(result.current).toBe(false);
 
     await waitFor(() => {
       expect(result.current).toBe(true);

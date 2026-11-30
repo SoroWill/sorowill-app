@@ -8,7 +8,9 @@ import {
   type WalletConnection,
 } from '@sorowill/sdk';
 
-const isBrowser = typeof window !== 'undefined';
+function isBrowser(): boolean {
+  return typeof window !== 'undefined';
+}
 
 /**
  * SSR-safe check for whether the Freighter extension is installed. Always
@@ -16,7 +18,7 @@ const isBrowser = typeof window !== 'undefined';
  * exists in the browser.
  */
 export async function safeIsFreighterInstalled(): Promise<boolean> {
-  if (!isBrowser) {
+  if (!isBrowser()) {
     return false;
   }
   return isFreighterInstalled();
@@ -28,7 +30,7 @@ export async function safeIsFreighterInstalled(): Promise<boolean> {
  * connect to.
  */
 export async function safeConnectWallet(): Promise<WalletConnection> {
-  if (!isBrowser) {
+  if (!isBrowser()) {
     throw new Error('connectWallet can only be called in the browser');
   }
   return connectWallet();
@@ -45,7 +47,7 @@ export async function safeConnectWallet(): Promise<WalletConnection> {
  * callers.
  */
 export async function safeGetPublicKey(): Promise<string | null> {
-  if (!isBrowser) {
+  if (!isBrowser()) {
     return null;
   }
   try {
@@ -70,7 +72,7 @@ const NO_ACCOUNT_MESSAGE = 'No Freighter account is connected';
  * back off and retry instead of treating it as a disconnect.
  */
 export async function checkWalletPublicKey(): Promise<string | null> {
-  if (!isBrowser) {
+  if (!isBrowser()) {
     return null;
   }
   try {
@@ -98,7 +100,7 @@ export async function safeGetWalletNetwork(): Promise<{
   network: string;
   networkPassphrase: string;
 } | null> {
-  if (!isBrowser) {
+  if (!isBrowser()) {
     return null;
   }
   try {

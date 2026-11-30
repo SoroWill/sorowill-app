@@ -25,6 +25,9 @@ describe('WillPasswordGate (#874)', () => {
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 
+  // PBKDF2 at the real 210 000-iteration security parameter runs three times
+  // in this test (lock creation, a wrong attempt, a correct attempt), which
+  // can run past Vitest's default 5s timeout on slower machines.
   it('prompts for the password and only reveals the content when it is right', async () => {
     await createWillLock(WILL_ID, PASSWORD, 'first pet');
     // A fresh tab/session: the tab that created the lock is unlocked by design.
@@ -52,7 +55,7 @@ describe('WillPasswordGate (#874)', () => {
     await user.click(screen.getByRole('button', { name: /unlock will/i }));
 
     await waitFor(() => expect(screen.getByText('private details')).toBeInTheDocument());
-  });
+  }, 20_000);
 
   it('does not re-prompt in a tab that already unlocked the will', async () => {
     await createWillLock(WILL_ID, PASSWORD);

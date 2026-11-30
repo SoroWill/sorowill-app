@@ -3,7 +3,7 @@ import { NetworkBadge } from './NetworkBadge';
 
 /** The badge asks the RPC for its health when it mounts; each story replaces `fetch` to show one outcome. */
 function withRpc(respond: () => Promise<Response>): Decorator {
-  return (Story) => {
+  return function WithRpc(Story) {
     globalThis.fetch = (() => respond()) as typeof fetch;
     return <Story />;
   };

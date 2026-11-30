@@ -42,6 +42,14 @@ interface Window {
 
 const windows = new Map<string, Window>();
 
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+
+/** Window state for `checkWindowRateLimit` (#905), kept separate from `windows`. */
+const buckets = new Map<string, Bucket>();
+
 function parsePositiveInt(value: string | undefined): number | undefined {
   if (value === undefined || value.trim() === '') return undefined;
   const parsed = Number(value);
@@ -192,6 +200,7 @@ export function getClientIp(request: Request): string {
 
 /** Clears every window. Used by tests. */
 export function resetRateLimits(): void {
+  windows.clear();
   buckets.clear();
 }
 

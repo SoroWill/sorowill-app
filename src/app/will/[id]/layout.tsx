@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { isValidWillId } from '@/lib/willId';
 import { willAppUrl, willWebUrl } from '@/lib/deepLink';
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   robots: {
     index: false,
   },
@@ -16,10 +16,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  if (!isValidWillId(id)) return metadata;
+  if (!isValidWillId(id)) return baseMetadata;
 
   return {
-    ...metadata,
+    ...baseMetadata,
     alternates: {
       canonical: willWebUrl(id),
     },

@@ -2,7 +2,7 @@
 
 import { HelpTooltip } from '@/components/HelpTooltip';
 import { FIELD_HELP, FIELD_HELP_DOCS } from '@/lib/fieldHelp';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { formatUSDC, toStroops, validateBeneficiaries, type Beneficiary } from '@sorowill/sdk';
@@ -140,7 +140,7 @@ export default function NewWillPage() {
     const encoded = searchParams.get('template');
     return encoded ? decodeTemplate(encoded) : null;
   }, [searchParams]);
-  const [checkinPeriodDays, setCheckinPeriodDays] = useState(90);
+  const [checkinPeriodDays, setCheckinPeriodDays] = useState(60);
   const [gracePeriodDays, setGracePeriodDays] = useState(7);
   const [guardians, setGuardians] = useState<string[]>([]);
   const lastSavedDraftRef = useRef<string | null>(null);
@@ -420,8 +420,11 @@ export default function NewWillPage() {
 
   const checkinPeriodUnsafe = isUnsafeCheckinPeriod(checkinPeriodDays);
   const graceRelationError = getGracePeriodRelationError(checkinPeriodDays, gracePeriodDays);
+  // An unsafe check-in period shows a warning (below) but doesn't block
+  // navigation — only the final submit does, via `handleSubmit`'s own check,
+  // so the user can still review the rest of the will before deciding.
   const timingValid =
-    checkinPeriodError === null && gracePeriodError === null && !checkinPeriodUnsafe && graceRelationError === null;
+    checkinPeriodError === null && gracePeriodError === null && graceRelationError === null;
 
   const canGoNext = [isAmountValid, beneficiariesValid, timingValid, guardiansValid, true][step];
 
@@ -1272,7 +1275,13 @@ export default function NewWillPage() {
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting || resolvingOnSubmit || guardianTopError !== null || !isAmountValid}
+            disabled={
+              submitting ||
+              resolvingOnSubmit ||
+              guardianTopError !== null ||
+              !isAmountValid ||
+              checkinPeriodUnsafe
+            }
             className="w-full rounded-full bg-will-purple px-5 py-2 text-sm font-medium text-white transition hover:bg-will-purple/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             {resolvingOnSubmit ? 'Resolving addresses…' : submitting ? 'Creating…' : 'Create Will'}

@@ -10,6 +10,7 @@ import {
   isValidStellarAddress,
   OWNER_AS_GUARDIAN_ERROR,
 } from '@/lib/guardianValidation';
+import { useAddressHistory } from './AddressHistory';
 
 export interface GuardianFormProps {
   /** Current list of guardian address strings (may contain empty strings for blank rows). */
@@ -52,6 +53,8 @@ interface GuardianRowProps {
 /** Helper text describing the accepted address formats. */
 export const ADDRESS_FORMAT_HINT =
   'Stellar address: G… (56 characters) or federated: name*domain.com';
+
+const STELLAR_ADDRESS_RE = /^G[A-Z2-7]{55}$/;
 
 /** Splits pasted bulk input on newlines and commas, trimming each entry. */
 export function splitBulkAddresses(input: string): string[] {
@@ -208,7 +211,7 @@ export const GuardianRow = memo(function GuardianRow({
         <button
           type="button"
           onClick={() => onRemove(index)}
-          aria-label={`Remove guardian ${index + 1}`}
+          aria-label={`Remove Guardian ${index + 1}`}
           className="min-h-[48px] min-w-[48px] rounded-lg border border-white/10 px-2 py-2 text-will-light/60 transition hover:border-red-400/40 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-will-purple"
         >
           ✕
@@ -296,6 +299,7 @@ export function GuardianForm({
   const [addError, setAddError] = useState<string | null>(null);
   const [bulkInput, setBulkInput] = useState('');
   const [bulkSummary, setBulkSummary] = useState<BulkImportSummary | null>(null);
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null);
 
   const history = useAddressHistory('guardians', (address) =>
     isValidStellarAddress(address) || isFederatedAddress(address),
@@ -395,7 +399,7 @@ export function GuardianForm({
 
       <div className="space-y-2">
         <label htmlFor="guardian-bulk-import" className="text-xs font-medium text-will-light/70">
-          Paste multiple addresses
+          Paste Multiple Addresses
         </label>
         <textarea
           id="guardian-bulk-import"
@@ -416,7 +420,7 @@ export function GuardianForm({
           disabled={bulkInput.trim() === ''}
           className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-medium text-will-light/70 transition hover:border-will-purple hover:text-will-light disabled:opacity-40"
         >
-          Import addresses
+          Import Addresses
         </button>
 
         {bulkSummary ? (
@@ -507,7 +511,7 @@ export function GuardianForm({
                 <button
                   type="button"
                   onClick={() => onRemove(index)}
-                  aria-label={`Remove guardian ${index + 1}`}
+                  aria-label={`Remove Guardian ${index + 1}`}
                   className="min-h-[48px] min-w-[48px] rounded-lg border border-white/10 px-2 py-2 text-will-light/60 transition hover:border-red-400/40 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-will-purple"
                 >
                   ✕

@@ -149,33 +149,25 @@ describe('beneficiariesValid predicate logic (#258)', () => {
 // 4. Submit is blocked while a federated address is unresolved (#661)
 // ---------------------------------------------------------------------------
 describe('BeneficiaryForm — submit blocked for unresolved federated address (#661)', () => {
-  it('shows the "must be resolved" error and blocks submit for name*domain', async () => {
-    const user = userEvent.setup();
-    const onSubmit = vi.fn();
+  it('shows the "must be resolved" error and disables Save Beneficiaries for name*domain', () => {
     const beneficiaries: Beneficiary[] = [{ address: 'alice*domain.com', percentage: 100 }];
 
-    render(
-      <BeneficiaryForm value={beneficiaries} onChange={vi.fn()} />,
-    );
+    render(<BeneficiaryForm value={beneficiaries} onChange={vi.fn()} />);
 
     // Per-row error is visible.
     expect(
       screen.getByText(/federated address must be resolved before submitting/i),
     ).toBeInTheDocument();
 
-    // Submit button is disabled while the address is unresolved.
-    const submitButton = screen.getByRole('button', { name: /submit|next/i });
-    expect(submitButton).toBeDisabled();
-
-    // Attempting to click must not trigger submission.
-    await user.click(submitButton);
-    expect(onSubmit).not.toHaveBeenCalled();
+    // The form's own save button stays disabled while the address is unresolved;
+    // the actual submit/next action lives in the parent page, driven by this
+    // same validity (see "beneficiariesValid predicate logic" above).
+    expect(screen.getByRole('button', { name: 'Save Beneficiaries' })).toBeDisabled();
   });
 
-  it('clears the error and allows submit after resolution to a G... address', async () => {
+  it('clears the error and enables Save Beneficiaries after resolution to a G... address', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const onSubmit = vi.fn();
     const beneficiaries: Beneficiary[] = [{ address: 'alice*domain.com', percentage: 100 }];
     vi.mocked(resolveFederatedAddress).mockResolvedValue(RESOLVED_STELLAR_ADDRESS);
 
@@ -197,10 +189,6 @@ describe('BeneficiaryForm — submit blocked for unresolved federated address (#
       screen.queryByText(/federated address must be resolved before submitting/i),
     ).not.toBeInTheDocument();
 
-    // Submit is now enabled and triggers onSubmit.
-    const submitButton = screen.getByRole('button', { name: /submit|next/i });
-    expect(submitButton).toBeEnabled();
-    await user.click(submitButton);
-    expect(onSubmit).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save Beneficiaries' })).toBeEnabled();
   });
 });

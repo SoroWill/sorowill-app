@@ -26,7 +26,7 @@ describe('BeneficiaryForm row ids travel with rows (#326)', () => {
       <Harness
         initial={[
           { address: 'alice*example.com', percentage: 50 },
-          { address: 'bob*example.com', percentage: 50 },
+          { address: 'GBOBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWHF', percentage: 50 },
         ]}
       />,
     );
@@ -36,7 +36,9 @@ describe('BeneficiaryForm row ids travel with rows (#326)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Beneficiary 1' }));
 
-    expect(screen.getByDisplayValue('bob*example.com')).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue('GBOBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWHF'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Resolved address:')).not.toBeInTheDocument();
   });
 });

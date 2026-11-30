@@ -12,6 +12,691 @@
     }
   ],
   "paths": {
+    "/api/auth/2fa/disable": {
+      "post": {
+        "summary": "Disable two-factor authentication",
+        "description": "Removes this browser's two-factor enrollment. The caller must have completed a two-factor verification in this browser first, so a stolen CSRF token alone cannot turn protection off.",
+        "tags": [
+          "Authentication"
+        ],
+        "responses": {
+          "200": {
+            "description": "Two-factor authentication disabled for this browser."
+          },
+          "401": {
+            "description": "No recent verification or bad CSRF token."
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token."
+          }
+        }
+      }
+    },
+    "/api/auth/2fa/setup": {
+      "post": {
+        "summary": "Start two-factor authentication enrollment",
+        "description": "Starts TOTP or SMS two-factor enrollment for a Stellar wallet address. Returns the shared secret and otpauth URI for authenticator apps (TOTP), or sends a code by SMS. Recovery codes are returned once and never again. The short-lived, signed enrollment cookie must be sent with the verification request.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "owner",
+                  "channel"
+                ],
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "Stellar account address the enrollment belongs to."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "totp",
+                      "sms"
+                    ]
+                  },
+                  "phone": {
+                    "type": "string",
+                    "description": "E.164 phone number; required for the SMS channel."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enrollment started; set the enrollment cookie before completing it."
+          },
+          "400": {
+            "description": "Invalid owner address, channel or phone number."
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token."
+          },
+          "429": {
+            "description": "Too many enrollment attempts."
+          }
+        }
+      }
+    },
+    "/api/auth/2fa/status": {
+      "get": {
+        "summary": "Two-factor authentication status",
+        "description": "Reports whether this browser has an enrollment and whether the current session has verified a code. Reads only signed, HttpOnly cookies; there is no user database to query.",
+        "tags": [
+          "Authentication"
+        ],
+        "responses": {
+          "200": {
+            "description": "The current browser's two-factor state.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "enrolled": true,
+                  "verified": true,
+                  "channel": "totp",
+                  "pending": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/2fa/verify": {
+      "post": {
+        "summary": "Verify a two-factor code",
+        "description": "Completes enrollment by checking a TOTP or SMS code (or a single-use recovery code) against the signed enrollment cookie. On success the enrollment cookie is replaced by a long-lived enrolled cookie and a short-lived verified cookie. A used recovery code is removed from the enrollment.",
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "Six-digit code, or a recovery code such as K3M7-9QXA."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Code accepted."
+          },
+          "400": {
+            "description": "No enrollment in progress or the code is wrong."
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token."
+          },
+          "429": {
+            "description": "Too many verification attempts."
+          }
+        }
+      }
+    },
+    "/api/compliance/reports": {
+      "post": {
+        "summary": "Generate a compliance report",
+        "description": "Builds a compliance report for the supplied wills, stores it and records the generation in the audit trail. Needs `Authorization: Bearer <COMPLIANCE_SECRET>` and is refused when the secret is not set.",
+        "tags": [
+          "Compliance"
+        ],
+        "security": [
+          {
+            "cronBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "periodStart": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "periodEnd": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "wills": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The report was generated and stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON or the period is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing or wrong, or COMPLIANCE_SECRET is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The Content-Type is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/compliance/reports/{id}": {
+      "get": {
+        "summary": "Download a compliance report",
+        "description": "Returns a stored compliance report as JSON, or as CSV when `?format=csv`. The download is recorded in the audit trail. Needs `Authorization: Bearer <COMPLIANCE_SECRET>`.",
+        "tags": [
+          "Compliance"
+        ],
+        "security": [
+          {
+            "cronBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceReport"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The bearer token is missing or wrong, or COMPLIANCE_SECRET is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "post": {
+        "summary": "Subscribe to will event email notifications (#871)",
+        "description": "Registers an email address for notifications on grace period trigger and inheritance release. A confirmation email is sent; the subscription is active once confirmed. Configurable via the `events` field. Rate-limited to 10 requests per hour per IP.",
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "willId",
+                  "email"
+                ],
+                "properties": {
+                  "willId": {
+                    "type": "string",
+                    "example": "42"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "grace_triggered",
+                        "inheritance_released"
+                      ]
+                    },
+                    "description": "Events to subscribe to. Defaults to all events when omitted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subscription stored; confirmation email sent."
+          },
+          "400": {
+            "description": "Invalid or missing fields."
+          },
+          "404": {
+            "description": "Will not found."
+          },
+          "429": {
+            "description": "Rate limit exceeded."
+          },
+          "500": {
+            "description": "Unexpected server error."
+          }
+        }
+      }
+    },
+    "/api/notifications/dispatch": {
+      "post": {
+        "summary": "Dispatch will event notification emails (#871)",
+        "description": "Sends grace_triggered and inheritance_released emails for all confirmed subscribers whose will has reached that state. Requires Authorization: Bearer <CRON_SECRET>.",
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "cronBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispatch run finished."
+          },
+          "401": {
+            "description": "Unauthorized."
+          },
+          "500": {
+            "description": "CRON_SECRET not configured."
+          }
+        }
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "get": {
+        "summary": "Unsubscribe from will event notifications (link)",
+        "description": "Handles the unsubscribe link from notification emails. Returns an HTML confirmation page.",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully unsubscribed."
+          },
+          "400": {
+            "description": "Token missing or invalid."
+          }
+        }
+      }
+    },
+    "/api/oauth/token": {
+      "post": {
+        "summary": "Get an OAuth access token",
+        "description": "OAuth 2.0 client-credentials grant for third-party integrations. Exchange the client id and secret issued to your integration for a bearer access token, valid for one hour. Send the credentials as HTTP Basic auth or as `client_id`/`client_secret` form fields. Limited to 20 requests per hour per client IP.",
+        "tags": [
+          "OAuth"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "enum": [
+                      "client_credentials"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "grant_type": "client_credentials",
+                "client_id": "my-integration",
+                "client_secret": "s3cret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A new access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in"
+                  ],
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "enum": [
+                        "Bearer"
+                      ]
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "description": "Lifetime in seconds."
+                    }
+                  }
+                },
+                "example": {
+                  "access_token": "my-integration.1767229200.9f2c…",
+                  "token_type": "Bearer",
+                  "expires_in": 3600
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The grant type is not client_credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "unsupported_grant_type"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The client id or secret is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_client"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many token requests from this client IP.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the next attempt is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Too many requests"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/v1/status": {
+      "get": {
+        "summary": "Public API status",
+        "description": "Health and version information for third-party integrations. Needs an OAuth access token from `/api/oauth/token` in the `Authorization: Bearer` header. Limited to 120 requests per minute per client.",
+        "tags": [
+          "Public API"
+        ],
+        "security": [
+          {
+            "oauth2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The API is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "version",
+                    "serverTime"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "serverTime": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Epoch milliseconds."
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "version": "0.1.0",
+                  "serverTime": 1767225600000
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid_token"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests for this client.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds until the next attempt is allowed."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Too many requests"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rate-limit-status": {
+      "get": {
+        "summary": "Rate limit status for the calling IP",
+        "description": "Returns the current rate limit window state for the caller so the UI can display remaining quota and the reset time without waiting for a 429 response.",
+        "tags": [
+          "RateLimit"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current rate limit state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "limit",
+                    "remaining",
+                    "resetAt"
+                  ],
+                  "properties": {
+                    "limit": {
+                      "type": "integer",
+                      "description": "Maximum requests allowed per window."
+                    },
+                    "remaining": {
+                      "type": "integer",
+                      "description": "Requests left in the current window."
+                    },
+                    "resetAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601 timestamp when the window resets."
+                    },
+                    "resetInSeconds": {
+                      "type": "integer",
+                      "description": "Seconds until the window resets."
+                    },
+                    "warning": {
+                      "type": "boolean",
+                      "description": "True when remaining requests are at or below the warning threshold (10 % of limit)."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reminders/confirm": {
       "get": {
         "summary": "Confirm a reminder subscription",
@@ -664,6 +1349,125 @@
           }
         }
       }
+    },
+    "/api/wills/{id}/snapshot": {
+      "get": {
+        "summary": "Will state snapshot at a timestamp",
+        "description": "Returns the full on-chain record of a will together with the state derived from it (check-in deadline, grace window, claim availability) evaluated at the requested instant. The timestamp must not be in the future nor predate the will's creation. Limited to 60 requests per minute per client IP.",
+        "tags": [
+          "Wills"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Numeric will id."
+          },
+          {
+            "name": "timestamp",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Instant to evaluate the snapshot at, in epoch milliseconds (epoch seconds are also accepted)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The will snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "willId",
+                    "timestamp",
+                    "timestampIso",
+                    "generatedAt",
+                    "network",
+                    "will",
+                    "state"
+                  ],
+                  "properties": {
+                    "willId": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "timestampIso": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "generatedAt": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "network": {
+                      "type": "string"
+                    },
+                    "will": {
+                      "type": "object",
+                      "description": "The full on-chain will record."
+                    },
+                    "state": {
+                      "type": "object",
+                      "description": "State derived at the requested timestamp."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The will id or timestamp is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The will was not found on-chain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -690,6 +1494,16 @@
         "type": "http",
         "scheme": "bearer",
         "description": "The value of the CRON_SECRET environment variable."
+      },
+      "oauth2": {
+        "type": "oauth2",
+        "description": "Client-credentials token from POST /api/oauth/token, sent as `Authorization: Bearer <access_token>`.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/api/oauth/token",
+            "scopes": {}
+          }
+        }
       }
     }
   }

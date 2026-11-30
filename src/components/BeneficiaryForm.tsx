@@ -10,7 +10,7 @@ import type { Beneficiary } from '@sorowill/sdk';
 
 import { isFederatedAddress, resolveFederatedAddress } from '@/lib/federated';
 import { formatError } from '@/lib/errors';
-import { getWhitelistError, useBeneficiaryWhitelist } from '@/lib/beneficiaryWhitelist';
+import { getWhitelistError } from '@/lib/beneficiaryWhitelist';
 
 export interface BeneficiaryFormProps {
   value: Beneficiary[];
@@ -711,8 +711,6 @@ export function BeneficiaryForm({ value, onChange, addressType = 'account' }: Be
           + Add Beneficiary
         </button>
       </div>
-
-      <BeneficiaryWhitelistPanel whitelist={whitelist} />
 
       <button
         type="button"
