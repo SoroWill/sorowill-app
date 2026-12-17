@@ -170,6 +170,18 @@ function asWills(value: unknown): ComplianceWillInput[] {
   });
 }
 
+function computeEtag(payload: string): string {
+  return `"${createHash('sha256').update(payload).digest('hex').slice(0, 32)}"`;
+}
+
+function matchesIfNoneMatch(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  return header
+    .split(',')
+    .map((value) => value.trim())
+    .some((value) => value === '*' || value === etag || value === `W/${etag}`);
+}
+
 async function handlePOST(request: Request) {
   const rate = checkRateLimit(`compliance:reports:${getClientIp(request)}`);
   if (!rate.allowed) {
@@ -213,7 +225,22 @@ async function handlePOST(request: Request) {
     return apiError('server_error', 'Could not store the compliance report.', 500);
   }
 
-  return NextResponse.json(report, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+  const payload = JSON.stringify(report);
+  const etag = computeEtag(payload);
+  const cacheHeaders = {
+    'Cache-Control': 'private, no-cache',
+    ETag: etag,
+    Vary: 'Authorization',
+  };
+
+  if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+    return new NextResponse(null, { status: 304, headers: cacheHeaders });
+  }
+
+  return new NextResponse(payload, {
+    status: 201,
+    headers: { 'Content-Type': 'application/json', ...cacheHeaders },
+  });
 }
 
 export const POST = withCorrelationId(handlePOST);

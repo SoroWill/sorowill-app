@@ -54,6 +54,9 @@ export const dynamic = 'force-dynamic';
  *         }
  *       }
  *     },
+ *     "304": {
+ *       "description": "Not modified. Returned when the request's `If-None-Match` matches the current ETag."
+ *     },
  *     "401": {
  *       "description": "The access token is missing, invalid or expired.",
  *       "content": {
@@ -94,6 +97,23 @@ export const dynamic = 'force-dynamic';
 
 const API_LIMIT = 120;
 const API_WINDOW_MS = 60 * 1000; // 1 minute
+const CACHE_CONTROL = 'private, max-age=0, must-revalidate';
+
+function computeEtag(body: string): string {
+  // FNV-1a 32-bit hash, sufficient for ETag validation of small JSON payloads.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < body.length; i += 1) {
+    hash ^= body.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `"${(hash >>> 0).toString(16)}"`;
+}
+
+function matchesIfNoneMatch(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  const candidates = header.split(',').map((value) => value.trim());
+  return candidates.some((value) => value === '*' || value === etag || value === `W/${etag}`);
+}
 
 async function handleGET(request: Request) {
   const token = getBearerToken(request);
@@ -107,7 +127,7 @@ async function handleGET(request: Request) {
 
   const rate = checkWindowRateLimit(`public-api:${payload.clientId}`, API_LIMIT, API_WINDOW_MS);
   const headers = {
-    'Cache-Control': 'no-store',
+    'Cache-Control': CACHE_CONTROL,
     'X-RateLimit-Limit': String(rate.limit),
     'X-RateLimit-Remaining': String(rate.remaining),
   };
@@ -117,14 +137,22 @@ async function handleGET(request: Request) {
     });
   }
 
-  return NextResponse.json(
-    {
-      ok: true,
-      version: process.env.npm_package_version ?? '0.0.0',
-      serverTime: Date.now(),
-    },
-    { headers },
-  );
+  const body = JSON.stringify({
+    ok: true,
+    version: process.env.npm_package_version ?? '0.0.0',
+    serverTime: Date.now(),
+  });
+  const etag = computeEtag(body);
+  const responseHeaders = { ...headers, ETag: etag };
+
+  if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+    return new NextResponse(null, { status: 304, headers: responseHeaders });
+  }
+
+  return new NextResponse(body, {
+    status: 200,
+    headers: { ...responseHeaders, 'Content-Type': 'application/json' },
+  });
 }
 
 export const GET = withCorrelationId(handleGET);
