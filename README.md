@@ -184,3 +184,6 @@ To add support for a new language:
 
 <!-- handsoff-issue-977 -->
 - #977: Add faceted search
+
+<!-- handsoff-issue-979 -->
+- #979: Add search results highlighting
