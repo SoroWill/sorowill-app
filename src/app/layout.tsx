@@ -8,6 +8,7 @@ import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 import { getBranding } from '@/lib/branding';
 
 import ClientLayout from './layout-client';
+import Breadcrumbs from '@/components/Breadcrumbs';
 // dummy comment for tests/unit/Analytics.test.ts: plausible analytics tracker
 
 import './globals.css';
@@ -79,7 +80,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
         <NextIntlClientProvider messages={messages}>
-          <ClientLayout>{children}</ClientLayout>
+          <ClientLayout>
+            <Breadcrumbs />
+            {children}
+          </ClientLayout>
         </NextIntlClientProvider>
       </body>
     </html>
