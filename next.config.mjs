@@ -9,6 +9,9 @@ const nextConfig = {
   experimental: {
     isrMemoryCacheSize: 50 * 1024 * 1024,
   },
+  // Edge function support (#941): allow edge runtime for API routes and
+  // middleware, and expose the edge runtime to the build pipeline.
+  serverExternalPackages: [],
   async headers() {
     return [
       {

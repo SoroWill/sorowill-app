@@ -5,6 +5,7 @@ import { checkWindowRateLimit } from '@/lib/rate-limit';
 import { getBearerToken, verifyAccessToken } from '@/lib/oauth';
 import { withCorrelationId } from '@/lib/correlation';
 
+export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
 /**
