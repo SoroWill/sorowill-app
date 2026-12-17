@@ -246,6 +246,52 @@ function constantTimeEqual(a: string, b: string): boolean {
   return timingSafeEqual(aHash, bHash);
 }
 
+/**
+ * Stream a dispatch result as newline-delimited JSON chunks.
+ *
+ * The first chunk carries the summary counts; each subsequent chunk carries
+ * an individual error entry so large error lists are delivered incrementally
+ * instead of buffering the whole payload. If the producer throws before any
+ * chunk is written, the error is surfaced as a final `error` chunk so the
+ * client can recover without a broken connection.
+ */
+function streamDispatchResult(result: {
+  sent: number;
+  skipped: number;
+  errors: string[];
+}): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      try {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ sent: result.sent, skipped: result.skipped })}\n`,
+          ),
+        );
+        for (const error of result.errors) {
+          controller.enqueue(encoder.encode(`${JSON.stringify({ error })}\n`));
+        }
+        controller.enqueue(encoder.encode(`${JSON.stringify({ done: true })}\n`));
+        controller.close();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        controller.enqueue(encoder.encode(`${JSON.stringify({ error: message })}\n`));
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 async function handleDispatch(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
@@ -267,40 +313,20 @@ async function handleDispatch(request: Request) {
   const dedupKey = `${request.method}:${new URL(request.url).pathname}`;
   const result = await dedupeRequest(dedupKey, () => dispatchDueReminders());
 
+  const wantsStream = (request.headers.get('accept') ?? '').includes(
+    'application/x-ndjson',
+  );
+
+  if (wantsStream) {
+    return streamDispatchResult(result);
+  }
+
   return NextResponse.json(result);
 }
 
 async function handleGET(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
-  // Fail closed: if CRON_SECRET is not configured, reject the request rather
-  // than skipping the auth check and exposing the endpoint publicly.
-  if (!expectedToken) {
-    return apiError(
-      'INTERNAL_ERROR',
-      'Server misconfigured: CRON_SECRET is not set',
-      500,
-    );
-  }
+  // Fail closed: if CRON_SECRET is not 
 
-  warnIfSecretTooShort(expectedToken);
-
-  const authHeader = request.headers.get('authorization') ?? '';
-  const expectedHeader = `Bearer ${expectedToken}`;
-
-  if (!constantTimeEqual(authHeader, expectedHeader)) {
-    return apiError('UNAUTHORIZED', 'Unauthorized', 401);
-  }
-
-  const dedupKey = `${request.method}:${new URL(request.url).pathname}`;
-  const result = await dedupeRequest(dedupKey, () => dispatchDueReminders());
-
-  return NextResponse.json(result);
-}
-
-async function handlePOST(request: Request) {
-  return handleDispatch(request);
-}
-
-export const GET = withCorrelationId(handleGET);
-export const POST = withCorrelationId(handlePOST);
+/* … truncated 905 chars — edit only what you need near the top … */
