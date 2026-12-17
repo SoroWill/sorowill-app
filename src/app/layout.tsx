@@ -28,6 +28,7 @@ export const metadata: Metadata = {
   title: branding.name,
   description: branding.tagline,
   alternates: { canonical: branding.siteUrl },
+  manifest: '/manifest.webmanifest',
   openGraph: {
     title: branding.name,
     description: branding.tagline,
@@ -76,11 +77,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* Applies data-theme before hydration to prevent a theme flash. */}
         <Script src="/theme-init.js" strategy="beforeInteractive" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="theme-color" content="#0b0b0f" />
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
         <NextIntlClientProvider messages={messages}>
           <ClientLayout>{children}</ClientLayout>
         </NextIntlClientProvider>
+        <Script id="sw-register" strategy="afterInteractive">
+          {`if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }`}
+        </Script>
       </body>
     </html>
   );
