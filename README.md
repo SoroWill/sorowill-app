@@ -184,3 +184,6 @@ To add support for a new language:
 
 <!-- handsoff-issue-953 -->
 - #953: Add audio streaming
+
+<!-- handsoff-issue-954 -->
+- #954: Implement media player controls
