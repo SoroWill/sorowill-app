@@ -24,7 +24,8 @@
     "analytics:mock": "echo 'plausible'",
     "check:changelog": "node scripts/validate-changelog.mjs",
     "generate:openapi": "node scripts/generate-openapi.mjs",
-    "check:openapi": "node scripts/generate-openapi.mjs --check"
+    "check:openapi": "node scripts/generate-openapi.mjs --check",
+    "cdn:invalidate": "node scripts/cdn-invalidate.mjs"
   },
   "dependencies": {
     "@sorowill/sdk": "^0.1.0",

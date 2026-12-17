@@ -37,9 +37,26 @@ const compressionConfig = {
   encodingPreference: ['br', 'gzip'],
 };
 
+/**
+ * CDN integration (#950)
+ *
+ * Static assets are served from a CDN when `CDN_BASE_URL` is configured.
+ * `assetPrefix` rewrites `/_next/static/*` URLs to the CDN origin so the
+ * browser fetches immutable build assets from the edge instead of the app
+ * server. Cache invalidation is handled by the `CDN_CACHE_VERSION` token:
+ * bumping it changes the asset prefix path, which forces CDN edges to miss
+ * and re-fetch fresh assets (a cache-busting purge).
+ */
+const cdnBaseUrl = process.env.CDN_BASE_URL?.replace(/\/$/, '') || '';
+const cdnCacheVersion = process.env.CDN_CACHE_VERSION || '';
+const assetPrefix = cdnBaseUrl
+  ? `${cdnBaseUrl}${cdnCacheVersion ? `/${cdnCacheVersion}` : ''}`
+  : undefined;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   compress: compressionConfig.compress,
+  ...(assetPrefix ? { assetPrefix } : {}),
   async headers() {
     return [
       {
@@ -70,6 +87,17 @@ const nextConfig = {
         source: '/:path*',
         headers: [
           { key: 'Vary', value: 'Accept-Encoding' },
+        ],
+      },
+      {
+        // CDN integration (#950): static build assets are content-hashed and
+        // immutable, so they can be cached aggressively at the CDN edge.
+        source: '/_next/static/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
         ],
       },
     ];
