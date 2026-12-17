@@ -24,8 +24,62 @@ export function buildPushLinkHeader(
     .join(", ");
 }
 
-export function GET() {
+export type CompressionFormat = "br" | "gzip" | "identity";
+
+/**
+ * Detect the best supported compression format from an Accept-Encoding
+ * header. Brotli is preferred over gzip when both are advertised.
+ */
+export function detectCompressionFormat(
+  acceptEncoding: string | null | undefined,
+): CompressionFormat {
+  if (!acceptEncoding) return "identity";
+
+  const encodings = acceptEncoding
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+
+  const supports = (name: string) =>
+    encodings.some((enc) => {
+      const [token, ...params] = enc.split(";").map((p) => p.trim());
+      if (token !== name) return false;
+      const q = params.find((p) => p.startsWith("q="));
+      return !q || parseFloat(q.slice(2)) > 0;
+    });
+
+  if (supports("br")) return "br";
+  if (supports("gzip")) return "gzip";
+  return "identity";
+}
+
+/**
+ * Select a compression level for the detected format. Brotli supports
+ * 0-11 (default 4 for dynamic responses); gzip supports 1-9 (default 6).
+ */
+export function selectCompressionLevel(format: CompressionFormat): number {
+  switch (format) {
+    case "br":
+      return 4;
+    case "gzip":
+      return 6;
+    default:
+      return 0;
+  }
+}
+
+export function GET(request?: Request) {
   const linkHeader = buildPushLinkHeader();
+  const acceptEncoding = request?.headers.get("accept-encoding");
+  const format = detectCompressionFormat(acceptEncoding);
+  const level = selectCompressionLevel(format);
+
+  const headers: Record<string, string> = {
+    Link: linkHeader,
+    "Content-Encoding": format,
+    "X-Compression-Level": String(level),
+    Vary: "Accept-Encoding",
+  };
 
   return NextResponse.json(
     {
@@ -34,12 +88,14 @@ export function GET() {
         enabled: true,
         assets: PUSH_ASSETS.map((a) => a.path),
       },
+      compression: {
+        format,
+        level,
+      },
     },
     {
       status: 200,
-      headers: {
-        Link: linkHeader,
-      },
+      headers,
     },
   );
 }

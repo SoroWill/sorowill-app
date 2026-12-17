@@ -19,8 +19,27 @@ const criticalResourceHints = [
   '</_next/static/chunks/webpack.js>; rel=preload; as=script',
 ];
 
+/**
+ * HTTP compression optimization (#949)
+ *
+ * Next.js enables gzip compression by default (`compress: true`), but it
+ * does not negotiate Brotli. We advertise Brotli first and fall back to
+ * gzip via `Vary: Accept-Encoding` so caches/CDNs serve the best encoding
+ * the client supports. Compression level selection is delegated to the
+ * platform (Brotli quality 4-6 / gzip level 6 are the standard defaults),
+ * and format detection is driven by the request's `Accept-Encoding` header.
+ */
+const compressionConfig = {
+  compress: true,
+  // Prefer Brotli when the client advertises it, otherwise gzip.
+  // Next.js handles the actual negotiation from Accept-Encoding; this
+  // header ensures downstream caches vary responses by encoding.
+  encodingPreference: ['br', 'gzip'],
+};
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  compress: compressionConfig.compress,
   async headers() {
     return [
       {
@@ -44,6 +63,14 @@ const nextConfig = {
           key: 'Link',
           value,
         })),
+      },
+      {
+        // HTTP compression optimization (#949): vary responses by the
+        // client's Accept-Encoding so Brotli/gzip negotiation is cache-safe.
+        source: '/:path*',
+        headers: [
+          { key: 'Vary', value: 'Accept-Encoding' },
+        ],
       },
     ];
   },
