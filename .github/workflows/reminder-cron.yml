@@ -16,3 +16,89 @@ jobs:
           curl --fail --show-error --silent -X POST "${{ secrets.REMINDER_DISPATCH_URL }}" \
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "Content-Type: application/json"
+
+  vulnerability-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Scan dependencies for vulnerabilities
+        id: audit
+        run: |
+          set +e
+          npm audit --json > audit-report.json
+          AUDIT_EXIT=$?
+          echo "exit_code=$AUDIT_EXIT" >> "$GITHUB_OUTPUT"
+          if [ "$AUDIT_EXIT" -ne 0 ]; then
+            echo "Vulnerabilities detected (npm audit exit code $AUDIT_EXIT)"
+          else
+            echo "No vulnerabilities detected"
+          fi
+          exit 0
+
+      - name: Alert on findings and track fixes
+        if: steps.audit.outputs.exit_code != '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let report = {};
+            try {
+              report = JSON.parse(fs.readFileSync('audit-report.json', 'utf8'));
+            } catch (e) {
+              report = {};
+            }
+            const metadata = report.metadata || {};
+            const vulnerabilities = metadata.vulnerabilities || {};
+            const total = vulnerabilities.total || 0;
+            const summary = [
+              `Automated dependency vulnerability scan found ${total} issue(s).`,
+              '',
+              '| Severity | Count |',
+              '| --- | --- |',
+              `| Critical | ${vulnerabilities.critical || 0} |`,
+              `| High | ${vulnerabilities.high || 0} |`,
+              `| Moderate | ${vulnerabilities.moderate || 0} |`,
+              `| Low | ${vulnerabilities.low || 0} |`,
+              '',
+              'Run `npm audit` locally and apply fixes to track remediation.'
+            ].join('\n');
+            const title = 'Dependency vulnerability scan findings';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'security,vulnerability'
+            });
+            const existing = issues.find((issue) => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: summary
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body: summary,
+                labels: ['security', 'vulnerability']
+              });
+            }
+
+      - name: Fail workflow on findings
+        if: steps.audit.outputs.exit_code != '0'
+        run: |
+          echo "Dependency vulnerabilities detected; see audit-report.json and the tracking issue."
+          exit 1

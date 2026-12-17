@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
 
 jobs:
   audit:
@@ -28,7 +35,69 @@ jobs:
         run: npm run check:openapi
 
       - name: Audit dependencies
-        run: npm audit --audit-level=moderate || true
+        id: audit
+        run: |
+          set +e
+          npm audit --audit-level=moderate --json > audit-report.json
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "vulnerable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "vulnerable=false" >> "$GITHUB_OUTPUT"
+          fi
+          npm audit --audit-level=moderate
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-report
+          path: audit-report.json
+          if-no-files-found: ignore
+
+      - name: Track vulnerability findings in an issue
+        if: steps.audit.outputs.vulnerable == 'true' && github.event_name != 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = JSON.parse(fs.readFileSync('audit-report.json', 'utf8'));
+            const advisories = Object.values(report.vulnerabilities || {});
+            const lines = advisories.map(v =>
+              `- **${v.name}** (${v.severity}) — fix available: ${v.fixAvailable ? 'yes' : 'no'}`
+            );
+            const body = [
+              'Automated dependency vulnerability scan detected findings.',
+              '',
+              ...lines,
+              '',
+              `Run \`npm audit fix\` to remediate where possible. Last scan: ${new Date().toISOString()}`,
+            ].join('\n');
+            const title = 'Dependency vulnerability scan findings';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'security',
+            });
+            const existing = issues.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels: ['security'],
+              });
+            }
 
   unit:
     runs-on: ubuntu-latest
@@ -55,4 +124,3 @@ jobs:
 
       - name: Build
         run: npm run build
-
