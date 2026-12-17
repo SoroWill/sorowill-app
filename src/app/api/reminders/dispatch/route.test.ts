@@ -105,4 +105,22 @@ describe('GET /api/reminders/dispatch', () => {
 
     warnSpy.mockRestore();
   });
+
+  it('deduplicates identical concurrent requests within the timing window', async () => {
+    const secret = 'c'.repeat(32);
+    process.env.CRON_SECRET = secret;
+    mockDispatchDueReminders.mockResolvedValue({ sent: 1, skipped: 0, errors: [] });
+
+    const makeRequest = () =>
+      new Request('http://localhost/api/reminders/dispatch', {
+        method: 'GET',
+        headers: { authorization: `Bearer ${secret}` },
+      });
+
+    const [first, second] = await Promise.all([GET(makeRequest()), GET(makeRequest())]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(mockDispatchDueReminders).toHaveBeenCalledTimes(1);
+  });
 });
