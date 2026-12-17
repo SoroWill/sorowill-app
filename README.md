@@ -179,3 +179,8 @@ To add support for a new language:
 ### Middleware & Request Configuration
 
 - **`middleware.ts`** — Handles locale detection from Accept-Language header; does not require URL pre
+
+## Handsoff notes
+
+<!-- handsoff-issue-936 -->
+- #936: Implement progressive disclosure in UI

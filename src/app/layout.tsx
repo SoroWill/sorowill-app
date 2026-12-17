@@ -23,6 +23,19 @@ function getTextDirection(locale: string): 'rtl' | 'ltr' {
 // set its own name, tagline, logo and canonical URL (issue #880).
 const branding = getBranding();
 
+// Resource hints (issue #939): DNS prefetch, preconnect and preload for the
+// origins and assets the app needs on first paint.
+const RESOURCE_HINT_ORIGINS = [
+  new URL(branding.siteUrl).origin,
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+];
+
+const RESOURCE_HINT_PRELOADS = [
+  { href: '/theme-init.js', as: 'script' },
+  { href: '/icon.svg', as: 'image', type: 'image/svg+xml' },
+];
+
 export const metadata: Metadata = {
   metadataBase: new URL(branding.siteUrl),
   title: branding.name,
@@ -62,6 +75,45 @@ export const metadata: Metadata = {
   },
 };
 
+// Smart prefetch strategy (issue #938):
+// - Link prefetch: Next.js <Link prefetch> handles route prefetching; we also
+//   emit resource hints for the primary navigational routes.
+// - Data prefetch: warm the API endpoints the app anticipates needing.
+// - Bandwidth detection: skip prefetching on slow/constrained connections or
+//   when the user prefers reduced data usage.
+const PREFETCH_ROUTES = ['/', '/address-book'];
+const PREFETCH_DATA = ['/api/addresses'];
+
+const prefetchStrategyScript = `
+(function () {
+  try {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    var saveData = !!(conn && conn.saveData);
+    var slow = !!(conn && (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g' || conn.effectiveType === '3g'));
+    if (saveData || slow) return;
+    var routes = ${JSON.stringify(PREFETCH_ROUTES)};
+    var data = ${JSON.stringify(PREFETCH_DATA)};
+    routes.forEach(function (href) {
+      var link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = href;
+      link.as = 'document';
+      document.head.appendChild(link);
+    });
+    data.forEach(function (href) {
+      var link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = href;
+      link.as = 'fetch';
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    });
+  } catch (e) {
+    /* prefetching is best-effort */
+  }
+})();
+`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const messages = await getMessages();
@@ -74,8 +126,28 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={dir} data-theme={theme} suppressHydrationWarning>
       <head>
+        {/* Resource hints (issue #939): DNS prefetch, preconnect and preload. */}
+        {RESOURCE_HINT_ORIGINS.map((origin) => (
+          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
+        {RESOURCE_HINT_ORIGINS.map((origin) => (
+          <link key={`preconnect-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
+        {RESOURCE_HINT_PRELOADS.map((preload) => (
+          <link
+            key={`preload-${preload.href}`}
+            rel="preload"
+            href={preload.href}
+            as={preload.as}
+            type={preload.type}
+          />
+        ))}
         {/* Applies data-theme before hydration to prevent a theme flash. */}
         <Script src="/theme-init.js" strategy="beforeInteractive" />
+        {/* Smart prefetch strategy gated by bandwidth detection (issue #938). */}
+        <Script id="prefetch-strategy" strategy="afterInteractive">
+          {prefetchStrategyScript}
+        </Script>
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
         <NextIntlClientProvider messages={messages}>
