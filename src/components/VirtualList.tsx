@@ -1,67 +1,72 @@
-'use client';
-
-import { useState, type ReactNode } from 'react';
-
-import { getVisibleRange } from '@/lib/virtualWindow';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export interface VirtualListProps<T> {
   items: T[];
-  /** Height of every row in pixels. Rows must all be the same height. */
   itemHeight: number;
-  /** Height of the scrolling area in pixels. */
   height: number;
-  renderItem: (item: T, index: number) => ReactNode;
-  getKey: (item: T, index: number) => string;
-  /** Rows rendered above and below the visible ones. */
   overscan?: number;
-  ariaLabel?: string;
+  renderItem: (item: T, index: number) => React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
 }
 
-/**
- * A scrolling list that renders only the rows in view (and a few more each side) instead of all
- * of them (#838). The full height is kept with a spacer, so the scrollbar and native smooth
- * scrolling behave as for a plain list. The area can be focused, so the keyboard can scroll it,
- * and each row says its position in the whole list for screen readers.
- */
 export function VirtualList<T>({
   items,
   itemHeight,
   height,
+  overscan = 5,
   renderItem,
-  getKey,
-  overscan,
-  ariaLabel,
-  className = '',
+  className,
+  style,
 }: VirtualListProps<T>) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const { start, end } = getVisibleRange({
-    scrollTop,
-    viewportHeight: height,
-    itemHeight,
-    itemCount: items.length,
-    overscan,
-  });
+
+  const handleScroll = useCallback(() => {
+    if (containerRef.current) {
+      setScrollTop(containerRef.current.scrollTop);
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.addEventListener('scroll', handleScroll, { passive: true });
+    return () => el.removeEventListener('scroll', handleScroll);
+  }, [handleScroll]);
+
+  const totalHeight = items.length * itemHeight;
+
+  const { startIndex, endIndex } = useMemo(() => {
+    const visibleCount = Math.ceil(height / itemHeight);
+    const start = Math.max(0, Math.floor(scrollTop / itemHeight) - overscan);
+    const end = Math.min(items.length, start + visibleCount + overscan * 2);
+    return { startIndex: start, endIndex: end };
+  }, [scrollTop, height, itemHeight, overscan, items.length]);
+
+  const visibleItems = items.slice(startIndex, endIndex);
 
   return (
     <div
-      role="list"
-      aria-label={ariaLabel}
-      tabIndex={0}
-      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-      className={`relative overflow-y-auto ${className}`}
-      style={{ height }}
+      ref={containerRef}
+      className={className}
+      style={{ height, overflowY: 'auto', position: 'relative', ...style }}
+      data-testid="virtual-list-container"
     >
-      <div style={{ height: items.length * itemHeight, position: 'relative' }}>
-        {items.slice(start, end).map((item, offset) => {
-          const index = start + offset;
+      <div style={{ height: totalHeight, position: 'relative' }}>
+        {visibleItems.map((item, i) => {
+          const index = startIndex + i;
           return (
             <div
-              key={getKey(item, index)}
-              role="listitem"
-              aria-posinset={index + 1}
-              aria-setsize={items.length}
-              style={{ position: 'absolute', top: index * itemHeight, left: 0, right: 0, height: itemHeight }}
+              key={index}
+              style={{
+                position: 'absolute',
+                top: index * itemHeight,
+                height: itemHeight,
+                left: 0,
+                right: 0,
+              }}
+              data-testid="virtual-list-item"
             >
               {renderItem(item, index)}
             </div>
@@ -71,3 +76,5 @@ export function VirtualList<T>({
     </div>
   );
 }
+
+export default VirtualList;
