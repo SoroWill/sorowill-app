@@ -179,3 +179,11 @@ To add support for a new language:
 ### Middleware & Request Configuration
 
 - **`middleware.ts`** — Handles locale detection from Accept-Language header; does not require URL pre
+
+## Handsoff notes
+
+<!-- handsoff-issue-977 -->
+- #977: Add faceted search
+
+<!-- handsoff-issue-979 -->
+- #979: Add search results highlighting
