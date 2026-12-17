@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   description: 'Save frequently used Stellar addresses with labels and tags.',
 };
 
+/** Revalidate the address book page every 60 seconds (ISR, #940). */
+export const revalidate = 60;
+
 /** Address book management (#888). */
 export default function AddressBookPage() {
   return (

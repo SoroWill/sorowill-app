@@ -67,6 +67,35 @@ function parseEvents(raw: unknown): NotificationEvent[] | null {
   return events.length > 0 ? events : null;
 }
 
+/**
+ * Streams a JSON payload as newline-delimited JSON chunks so large responses
+ * can be delivered incrementally. Each chunk is a complete JSON object.
+ */
+function streamJsonChunks(chunks: unknown[]): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      try {
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(`${JSON.stringify(chunk)}\n`));
+        }
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 async function handlePOST(request: Request) {
   const rate = checkRateLimit(
     `notifications:subscribe:${getClientIp(request)}`,
@@ -151,7 +180,8 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
     }
 
-    return NextResponse.json({
+    const wantsStream = request.headers.get('accept')?.includes('application/x-ndjson') ?? false;
+    const payload = {
       ok: true,
       message: `Confirmation email sent to ${escapeHtml(email)}. Open the link to activate notifications.`,
       subscription: {
@@ -160,7 +190,13 @@ async function handlePOST(request: Request) {
         events,
         confirmed: result.subscription?.confirmed ?? false,
       },
-    });
+    };
+
+    if (wantsStream) {
+      return streamJsonChunks([payload]);
+    }
+
+    return NextResponse.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Could not register notification subscription';
     return NextResponse.json({ ok: false, error: message }, { status: 500 });

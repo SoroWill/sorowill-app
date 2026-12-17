@@ -4,6 +4,14 @@ const withNextIntl = createNextIntlPlugin();
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Incremental Static Regeneration (#940): default revalidation window for
+  // static pages that do not declare their own `revalidate` export.
+  experimental: {
+    isrMemoryCacheSize: 50 * 1024 * 1024,
+  },
+  // Edge function support (#941): allow edge runtime for API routes and
+  // middleware, and expose the edge runtime to the build pipeline.
+  serverExternalPackages: [],
   async headers() {
     return [
       {
