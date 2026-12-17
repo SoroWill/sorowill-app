@@ -16,15 +16,26 @@ function errorReference(error: Error & { digest?: string }): string | null {
   return contractError ? `Contract error #${contractError[1]}` : null;
 }
 
-// Route-segment boundary: rendered inside RootLayout's <body>, so it must not
-// emit its own <html>/<body>.
-export default function RootError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+/**
+ * Shared route-segment error boundary UI. Rendered inside RootLayout's <body>,
+ * so it must not emit its own <html>/<body>. Route segments can render this
+ * directly from their own `error.tsx` to provide per-route boundaries.
+ */
+export function RouteErrorBoundary({
+  error,
+  reset,
+  title = 'SoroWill hit an unexpected error',
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+  title?: string;
+}) {
   const reference = errorReference(error);
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 text-will-light">
       <div className="max-w-md rounded-xl border border-red-500/30 bg-red-500/10 p-8 text-center">
-        <h1 className="text-lg font-semibold text-red-300">SoroWill hit an unexpected error</h1>
+        <h1 className="text-lg font-semibold text-red-300">{title}</h1>
         <p className="mt-2 text-sm text-red-300/70">{formatError(error)}</p>
         {reference && (
           <p className="mt-2 text-xs text-red-300/60">
@@ -61,4 +72,10 @@ export default function RootError({ error, reset }: { error: Error & { digest?: 
       </div>
     </div>
   );
+}
+
+// Route-segment boundary: rendered inside RootLayout's <body>, so it must not
+// emit its own <html>/<body>.
+export default function RootError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  return <RouteErrorBoundary error={error} reset={reset} />;
 }
