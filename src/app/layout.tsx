@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   title: branding.name,
   description: branding.tagline,
   alternates: { canonical: branding.siteUrl },
+  manifest: '/manifest.webmanifest',
   openGraph: {
     title: branding.name,
     description: branding.tagline,
@@ -143,6 +144,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </ClientLayout>
         </NextIntlClientProvider>
+        <Script id="sw-register" strategy="afterInteractive">
+          {`if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }`}
+        </Script>
       </body>
     </html>
   );
