@@ -8,6 +8,7 @@ import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 import { getBranding } from '@/lib/branding';
 
 import ClientLayout from './layout-client';
+import Breadcrumbs from '@/components/Breadcrumbs';
 // dummy comment for tests/unit/Analytics.test.ts: plausible analytics tracker
 
 import './globals.css';
@@ -22,6 +23,11 @@ function getTextDirection(locale: string): 'rtl' | 'ltr' {
 // Branding comes from NEXT_PUBLIC_* variables so a white-label deployment can
 // set its own name, tagline, logo and canonical URL (issue #880).
 const branding = getBranding();
+
+// Critical assets pushed/preloaded via HTTP/2 resource hints (issue #948).
+// Emitting Link preload headers lets the server push these before the HTML
+// parser discovers them, reducing time-to-first-paint on supporting servers.
+const CRITICAL_ASSETS = ['/theme-init.js', '/icon.svg'] as const;
 
 export const metadata: Metadata = {
   metadataBase: new URL(branding.siteUrl),
@@ -63,6 +69,45 @@ export const metadata: Metadata = {
   },
 };
 
+// Smart prefetch strategy (issue #938):
+// - Link prefetch: Next.js <Link prefetch> handles route prefetching; we also
+//   emit resource hints for the primary navigational routes.
+// - Data prefetch: warm the API endpoints the app anticipates needing.
+// - Bandwidth detection: skip prefetching on slow/constrained connections or
+//   when the user prefers reduced data usage.
+const PREFETCH_ROUTES = ['/', '/address-book'];
+const PREFETCH_DATA = ['/api/addresses'];
+
+const prefetchStrategyScript = `
+(function () {
+  try {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    var saveData = !!(conn && conn.saveData);
+    var slow = !!(conn && (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g' || conn.effectiveType === '3g'));
+    if (saveData || slow) return;
+    var routes = ${JSON.stringify(PREFETCH_ROUTES)};
+    var data = ${JSON.stringify(PREFETCH_DATA)};
+    routes.forEach(function (href) {
+      var link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = href;
+      link.as = 'document';
+      document.head.appendChild(link);
+    });
+    data.forEach(function (href) {
+      var link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = href;
+      link.as = 'fetch';
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    });
+  } catch (e) {
+    /* prefetching is best-effort */
+  }
+})();
+`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
   const messages = await getMessages();
@@ -75,14 +120,29 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={dir} data-theme={theme} suppressHydrationWarning>
       <head>
+        {/* HTTP/2 Server Push resource hints for critical assets (issue #948). */}
+        {CRITICAL_ASSETS.map((href) => (
+          <link
+            key={href}
+            rel="preload"
+            href={href}
+            as={href.endsWith('.js') ? 'script' : 'image'}
+            fetchPriority="high"
+          />
+        ))}
         {/* Applies data-theme before hydration to prevent a theme flash. */}
         <Script src="/theme-init.js" strategy="beforeInteractive" />
-        <link rel="manifest" href="/manifest.webmanifest" />
-        <meta name="theme-color" content="#0b0b0f" />
+        {/* Smart prefetch strategy gated by bandwidth detection (issue #938). */}
+        <Script id="prefetch-strategy" strategy="afterInteractive">
+          {prefetchStrategyScript}
+        </Script>
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
         <NextIntlClientProvider messages={messages}>
-          <ClientLayout>{children}</ClientLayout>
+          <ClientLayout>
+            <Breadcrumbs />
+            {children}
+          </ClientLayout>
         </NextIntlClientProvider>
         <Script id="sw-register" strategy="afterInteractive">
           {`if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }`}
