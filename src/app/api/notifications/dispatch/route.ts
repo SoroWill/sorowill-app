@@ -87,6 +87,36 @@ interface DispatchResult {
 }
 
 /**
+ * Broadcasts a real-time notification event to connected WebSocket clients.
+ * Best-effort: failures are logged and never abort the dispatch run.
+ */
+async function broadcastRealtimeEvent(event: {
+  type: 'grace_triggered' | 'inheritance_released';
+  willId: string;
+}): Promise<void> {
+  const wsUrl = process.env.REALTIME_WS_URL;
+  if (!wsUrl) return;
+  try {
+    const res = await fetch(`${wsUrl.replace(/\/$/, '')}/broadcast`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(process.env.REALTIME_WS_TOKEN
+          ? { Authorization: `Bearer ${process.env.REALTIME_WS_TOKEN}` }
+          : {}),
+      },
+      body: JSON.stringify(event),
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      console.warn(`[notifications] realtime broadcast failed: ${res.status}`);
+    }
+  } catch (err) {
+    console.warn(`[notifications] realtime broadcast error: ${String(err)}`);
+  }
+}
+
+/**
  * Checks every confirmed subscription against the current on-chain will state
  * and sends emails for grace_triggered and inheritance_released events that
  * have not been notified yet.
@@ -168,6 +198,7 @@ async function dispatchEventNotifications(): Promise<DispatchResult> {
           store.subscriptions[key]!.notifiedGrace = true;
           dirty = true;
           result.sent++;
+          await broadcastRealtimeEvent({ type: 'grace_triggered', willId: sub.willId });
         } catch (err) {
           result.errors.push(`${sub.willId} grace_triggered: ${String(err)}`);
         }
@@ -183,6 +214,7 @@ async function dispatchEventNotifications(): Promise<DispatchResult> {
           store.subscriptions[key]!.notifiedReleased = true;
           dirty = true;
           result.sent++;
+          await broadcastRealtimeEvent({ type: 'inheritance_released', willId: sub.willId });
         } catch (err) {
           result.errors.push(`${sub.willId} inheritance_released: ${String(err)}`);
         }
