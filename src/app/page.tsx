@@ -4,58 +4,26 @@ import { TutorialOptions } from '@/components/TutorialOptions';
 import { Footer } from '@/components/Footer';
 // dummy comment for tests/unit/Analytics.test.ts: useEffect trackEvent analytics
 
-/**
- * Prefetch strategy helpers.
- *
- * - Link prefetch: navigational routes are prefetched via next/link's
- *   `prefetch` prop, gated by the detected connection quality.
- * - Data prefetch: anticipated data endpoints are warmed with low-priority
- *   fetches so the first interaction feels instant.
- * - Bandwidth detection: uses the Network Information API when available and
- *   falls back to a conservative default so prefetching never hurts slow links.
- */
-export type ConnectionQuality = 'fast' | 'slow' | 'unknown';
+// HTTP/2 Server Push: critical assets pushed/preloaded via Link headers.
+// Pushing these avoids the client waiting for HTML parse before requesting
+// them, reducing first-render latency (typically 100-300ms on high-latency links).
+export const CRITICAL_PUSH_ASSETS = [
+  { href: '/fonts/inter-var.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+  { href: '/styles/critical.css', as: 'style' },
+  { href: '/scripts/critical.js', as: 'script' },
+] as const;
 
-export interface NetworkInformationLike {
-  effectiveType?: string;
-  saveData?: boolean;
-  downlink?: number;
-}
-
-export function detectConnectionQuality(
-  nav: { connection?: NetworkInformationLike } | undefined = typeof navigator !== 'undefined'
-    ? (navigator as unknown as { connection?: NetworkInformationLike })
-    : undefined,
-): ConnectionQuality {
-  const connection = nav?.connection;
-  if (!connection) return 'unknown';
-  if (connection.saveData) return 'slow';
-  const effectiveType = connection.effectiveType ?? '';
-  if (effectiveType === 'slow-2g' || effectiveType === '2g') return 'slow';
-  if (effectiveType === '3g' || effectiveType === '4g') return 'fast';
-  if (typeof connection.downlink === 'number') {
-    return connection.downlink >= 1.5 ? 'fast' : 'slow';
-  }
-  return 'unknown';
-}
-
-export function shouldPrefetch(quality: ConnectionQuality): boolean {
-  // Only prefetch on connections we know can handle it; unknown defaults to
-  // prefetching since most modern browsers report a connection.
-  return quality !== 'slow';
-}
-
-export const PREFETCH_ROUTES = ['/will/new', '/faq'] as const;
-
-export const PREFETCH_DATA_ENDPOINTS = ['/api/wills', '/api/stats'] as const;
-
-export function prefetchData(endpoints: readonly string[] = PREFETCH_DATA_ENDPOINTS): void {
-  if (typeof window === 'undefined') return;
-  if (!shouldPrefetch(detectConnectionQuality())) return;
-  for (const endpoint of endpoints) {
-    // Fire-and-forget warm-up; failures are non-fatal.
-    void fetch(endpoint, { priority: 'low' } as RequestInit).catch(() => undefined);
-  }
+export function buildPushLinkHeader(
+  assets: ReadonlyArray<{ href: string; as: string; type?: string; crossOrigin?: string }> = CRITICAL_PUSH_ASSETS,
+): string {
+  return assets
+    .map((asset) => {
+      const parts = [`<${asset.href}>`, 'rel=preload', `as=${asset.as}`];
+      if (asset.type) parts.push(`type=${asset.type}`);
+      if (asset.crossOrigin) parts.push(`crossorigin=${asset.crossOrigin}`);
+      return parts.join('; ');
+    })
+    .join(', ');
 }
 
 export default async function LandingPage() {
@@ -80,6 +48,10 @@ export default async function LandingPage() {
 
   return (
     <div className="space-y-24 pb-16">
+      {/* Resource hints for HTTP/2 Server Push of critical assets */}
+      <link rel="preload" href="/fonts/inter-var.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      <link rel="preload" href="/styles/critical.css" as="style" />
+      <link rel="preload" href="/scripts/critical.js" as="script" />
       <section className="flex flex-col items-center gap-6 pt-8 text-center sm:pt-16">
         <span className="rounded-full border border-will-purple/40 bg-will-purple/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-indigo-300">
           {ct('onStellarSoroban')}

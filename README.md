@@ -182,5 +182,8 @@ To add support for a new language:
 
 ## Handsoff notes
 
-<!-- handsoff-issue-936 -->
-- #936: Implement progressive disclosure in UI
+<!-- handsoff-issue-980 -->
+- #980: Implement search suggestions
+
+<!-- handsoff-issue-983 -->
+- #983: Add trending searches

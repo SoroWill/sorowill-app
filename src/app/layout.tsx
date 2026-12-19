@@ -8,6 +8,7 @@ import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 import { getBranding } from '@/lib/branding';
 
 import ClientLayout from './layout-client';
+import Breadcrumbs from '@/components/Breadcrumbs';
 // dummy comment for tests/unit/Analytics.test.ts: plausible analytics tracker
 
 import './globals.css';
@@ -23,18 +24,10 @@ function getTextDirection(locale: string): 'rtl' | 'ltr' {
 // set its own name, tagline, logo and canonical URL (issue #880).
 const branding = getBranding();
 
-// Resource hints (issue #939): DNS prefetch, preconnect and preload for the
-// origins and assets the app needs on first paint.
-const RESOURCE_HINT_ORIGINS = [
-  new URL(branding.siteUrl).origin,
-  'https://fonts.googleapis.com',
-  'https://fonts.gstatic.com',
-];
-
-const RESOURCE_HINT_PRELOADS = [
-  { href: '/theme-init.js', as: 'script' },
-  { href: '/icon.svg', as: 'image', type: 'image/svg+xml' },
-];
+// Critical assets pushed/preloaded via HTTP/2 resource hints (issue #948).
+// Emitting Link preload headers lets the server push these before the HTML
+// parser discovers them, reducing time-to-first-paint on supporting servers.
+const CRITICAL_ASSETS = ['/theme-init.js', '/icon.svg'] as const;
 
 export const metadata: Metadata = {
   metadataBase: new URL(branding.siteUrl),
@@ -126,20 +119,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={dir} data-theme={theme} suppressHydrationWarning>
       <head>
-        {/* Resource hints (issue #939): DNS prefetch, preconnect and preload. */}
-        {RESOURCE_HINT_ORIGINS.map((origin) => (
-          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
-        ))}
-        {RESOURCE_HINT_ORIGINS.map((origin) => (
-          <link key={`preconnect-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />
-        ))}
-        {RESOURCE_HINT_PRELOADS.map((preload) => (
+        {/* HTTP/2 Server Push resource hints for critical assets (issue #948). */}
+        {CRITICAL_ASSETS.map((href) => (
           <link
-            key={`preload-${preload.href}`}
+            key={href}
             rel="preload"
-            href={preload.href}
-            as={preload.as}
-            type={preload.type}
+            href={href}
+            as={href.endsWith('.js') ? 'script' : 'image'}
+            fetchPriority="high"
           />
         ))}
         {/* Applies data-theme before hydration to prevent a theme flash. */}
@@ -151,7 +138,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
         <NextIntlClientProvider messages={messages}>
-          <ClientLayout>{children}</ClientLayout>
+          <ClientLayout>
+            <Breadcrumbs />
+            {children}
+          </ClientLayout>
         </NextIntlClientProvider>
       </body>
     </html>

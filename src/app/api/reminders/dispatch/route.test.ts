@@ -113,4 +113,24 @@ describe('prefetch strategy', () => {
     expect(prefetchLinks(['', '/reminders'], plan)).toEqual(['/reminders']);
     expect(prefetchData(['', 'reminders:list'], plan)).toEqual(['reminders:list']);
   });
+
+  it('advertises compression support via the Vary header for Accept-Encoding negotiation', async () => {
+    const secret = 'c'.repeat(32);
+    process.env.CRON_SECRET = secret;
+    mockDispatchDueReminders.mockResolvedValue({ sent: 0, skipped: 0, errors: [] });
+
+    const request = new Request('http://localhost/api/reminders/dispatch', {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${secret}`,
+        'accept-encoding': 'br, gzip',
+      },
+    });
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    const vary = response.headers.get('vary') ?? '';
+    expect(vary.toLowerCase()).toContain('accept-encoding');
+  });
 });
