@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const DEDUP_WINDOW_MS = 5000;
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? "support@example.com";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_FILE_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "text/plain",
+];
 
 interface DedupEntry {
   promise: Promise<NextResponse>;
@@ -13,45 +22,72 @@ function getDedupKey(request: NextRequest, body: string): string {
   return `${request.method}:${request.nextUrl.pathname}:${body}`;
 }
 
-function pruneExpired(now: number): void {
-  for (const [key, entry] of inFlight) {
-    if (now - entry.timestamp > DEDUP_WINDOW_MS) {
-      inFlight.delete(key);
+function validateFile(file: File): string | null {
+  if (file.size > MAX_FILE_SIZE) {
+    return `File "${file.name}" exceeds the 5 MB size limit.`;
+  }
+  if (file.type && !ALLOWED_FILE_TYPES.includes(file.type)) {
+    return `File "${file.name}" has an unsupported type (${file.type}).`;
+  }
+  return null;
+}
+
+export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") ?? "";
+  let name = "";
+  let email = "";
+  let message = "";
+  let file: File | null = null;
+
+  if (contentType.includes("multipart/form-data")) {
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
     }
+
+    name = asTrimmedString(formData.get("name"));
+    email = asTrimmedString(formData.get("email"));
+    message = asTrimmedString(formData.get("message"));
+
+    const uploaded = formData.get("file");
+    if (uploaded && typeof uploaded !== "string") {
+      file = uploaded;
+    }
+  } else {
+    let payload: ContactPayload;
+
+    try {
+      payload = (await request.json()) as ContactPayload;
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body." },
+        { status: 400 }
+      );
+    }
+
+    name = asTrimmedString(payload.name);
+    email = asTrimmedString(payload.email);
+    message = asTrimmedString(payload.message);
   }
-}
-
-async function handleContact(request: NextRequest, body: string): Promise<NextResponse> {
-  let payload: Record<string, unknown>;
-  try {
-    payload = JSON.parse(body);
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
-
-  const { name, email, message } = payload as {
-    name?: string;
-    email?: string;
-    message?: string;
-  };
-
-  if (!name || !email || !message) {
-    return NextResponse.json(
-      { error: 'Missing required fields: name, email, message' },
-      { status: 400 }
-    );
-  }
-
-  return NextResponse.json({ success: true }, { status: 200 });
-}
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await request.text();
   const now = Date.now();
   pruneExpired(now);
 
-  const key = getDedupKey(request, body);
-  const existing = inFlight.get(key);
+  if (file) {
+    const fileError = validateFile(file);
+    if (fileError) errors.file = fileError;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return NextResponse.json({ errors }, { status: 400 });
+  }
 
   if (existing && now - existing.timestamp <= DEDUP_WINDOW_MS) {
     const response = await existing.promise;
@@ -69,5 +105,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (entry && entry.promise === promise) {
       inFlight.delete(key);
     }
+  } else {
+    console.info("[contact] support message received", {
+      to: SUPPORT_EMAIL,
+      name,
+      email,
+      message,
+      file: file ? { name: file.name, size: file.size, type: file.type } : null,
+    });
   }
 }

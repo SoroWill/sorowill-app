@@ -1,131 +1,101 @@
-import { NextResponse } from 'next/server';
-
-import { apiError } from '@/lib/errors';
-import { checkWindowRateLimit } from '@/lib/rate-limit';
-import { getBearerToken, verifyAccessToken } from '@/lib/oauth';
-import { withCorrelationId } from '@/lib/correlation';
-
-export const runtime = 'edge';
-export const dynamic = 'force-dynamic';
+import { NextResponse } from "next/server";
 
 /**
- * @openapi GET
- * {
- *   "summary": "Public API status",
- *   "description": "Health and version information for third-party integrations. Needs an OAuth access token from `/api/oauth/token` in the `Authorization: Bearer` header. Limited to 120 requests per minute per client.",
- *   "tags": [
- *     "Public API"
- *   ],
- *   "security": [
- *     {
- *       "oauth2": []
- *     }
- *   ],
- *   "responses": {
- *     "200": {
- *       "description": "The API is up.",
- *       "content": {
- *         "application/json": {
- *           "schema": {
- *             "type": "object",
- *             "required": [
- *               "ok",
- *               "version",
- *               "serverTime"
- *             ],
- *             "properties": {
- *               "ok": {
- *                 "type": "boolean"
- *               },
- *               "version": {
- *                 "type": "string"
- *               },
- *               "serverTime": {
- *                 "type": "integer",
- *                 "format": "int64",
- *                 "description": "Epoch milliseconds."
- *               }
- *             }
- *           },
- *           "example": {
- *             "ok": true,
- *             "version": "0.1.0",
- *             "serverTime": 1767225600000
- *           }
- *         }
- *       }
- *     },
- *     "401": {
- *       "description": "The access token is missing, invalid or expired.",
- *       "content": {
- *         "application/json": {
- *           "schema": {
- *             "$ref": "#/components/schemas/Error"
- *           },
- *           "example": {
- *             "error": "invalid_token"
- *           }
- *         }
- *       }
- *     },
- *     "429": {
- *       "description": "Too many requests for this client.",
- *       "headers": {
- *         "Retry-After": {
- *           "schema": {
- *             "type": "integer"
- *           },
- *           "description": "Seconds until the next attempt is allowed."
- *         }
- *       },
- *       "content": {
- *         "application/json": {
- *           "schema": {
- *             "$ref": "#/components/schemas/Error"
- *           },
- *           "example": {
- *             "error": "Too many requests"
- *           }
- *         }
- *       }
- *     }
- *   }
- * }
+ * Critical assets that should be pushed/preloaded to the client.
+ * HTTP/2 Server Push (or Link preload as a fallback) reduces
+ * round-trip latency for these resources, improving first paint.
  */
+export const PUSH_ASSETS: ReadonlyArray<{ path: string; as: string }> = [
+  { path: "/fonts/inter-var.woff2", as: "font" },
+  { path: "/styles/critical.css", as: "style" },
+  { path: "/scripts/app.js", as: "script" },
+];
 
-const API_LIMIT = 120;
-const API_WINDOW_MS = 60 * 1000; // 1 minute
+/**
+ * Build RFC 8288 Link header values for HTTP/2 Server Push / preload.
+ * `rel=preload` is used as the broadly supported resource hint; servers
+ * with HTTP/2 push enabled can upgrade these to push streams.
+ */
+export function buildPushLinkHeader(
+  assets: ReadonlyArray<{ path: string; as: string }> = PUSH_ASSETS,
+): string {
+  return assets
+    .map(({ path, as }) => `<${path}>; rel=preload; as=${as}`)
+    .join(", ");
+}
 
-async function handleGET(request: Request) {
-  const token = getBearerToken(request);
-  const payload = token ? verifyAccessToken(token) : null;
-  if (!payload) {
-    return NextResponse.json(
-      { error: 'invalid_token' },
-      { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } },
-    );
-  }
+export type CompressionFormat = "br" | "gzip" | "identity";
 
-  const rate = checkWindowRateLimit(`public-api:${payload.clientId}`, API_LIMIT, API_WINDOW_MS);
-  const headers = {
-    'Cache-Control': 'no-store',
-    'X-RateLimit-Limit': String(rate.limit),
-    'X-RateLimit-Remaining': String(rate.remaining),
-  };
-  if (!rate.allowed) {
-    return apiError('rate_limited', 'Too many requests', {
-      headers: { ...headers, 'Retry-After': String(rate.retryAfterSeconds) },
+/**
+ * Detect the best supported compression format from an Accept-Encoding
+ * header. Brotli is preferred over gzip when both are advertised.
+ */
+export function detectCompressionFormat(
+  acceptEncoding: string | null | undefined,
+): CompressionFormat {
+  if (!acceptEncoding) return "identity";
+
+  const encodings = acceptEncoding
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+
+  const supports = (name: string) =>
+    encodings.some((enc) => {
+      const [token, ...params] = enc.split(";").map((p) => p.trim());
+      if (token !== name) return false;
+      const q = params.find((p) => p.startsWith("q="));
+      return !q || parseFloat(q.slice(2)) > 0;
     });
+
+  if (supports("br")) return "br";
+  if (supports("gzip")) return "gzip";
+  return "identity";
+}
+
+/**
+ * Select a compression level for the detected format. Brotli supports
+ * 0-11 (default 4 for dynamic responses); gzip supports 1-9 (default 6).
+ */
+export function selectCompressionLevel(format: CompressionFormat): number {
+  switch (format) {
+    case "br":
+      return 4;
+    case "gzip":
+      return 6;
+    default:
+      return 0;
   }
+}
+
+export function GET(request?: Request) {
+  const linkHeader = buildPushLinkHeader();
+  const acceptEncoding = request?.headers.get("accept-encoding");
+  const format = detectCompressionFormat(acceptEncoding);
+  const level = selectCompressionLevel(format);
+
+  const headers: Record<string, string> = {
+    Link: linkHeader,
+    "Content-Encoding": format,
+    "X-Compression-Level": String(level),
+    Vary: "Accept-Encoding",
+  };
 
   return NextResponse.json(
     {
-      ok: true,
-      version: process.env.npm_package_version ?? '0.0.0',
-      serverTime: Date.now(),
+      status: "ok",
+      push: {
+        enabled: true,
+        assets: PUSH_ASSETS.map((a) => a.path),
+      },
+      compression: {
+        format,
+        level,
+      },
     },
-    { headers },
+    {
+      status: 200,
+      headers,
+    },
   );
 }
-
-export const GET = withCorrelationId(handleGET);
