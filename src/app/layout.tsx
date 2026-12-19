@@ -24,6 +24,11 @@ function getTextDirection(locale: string): 'rtl' | 'ltr' {
 // set its own name, tagline, logo and canonical URL (issue #880).
 const branding = getBranding();
 
+// Critical assets pushed/preloaded via HTTP/2 resource hints (issue #948).
+// Emitting Link preload headers lets the server push these before the HTML
+// parser discovers them, reducing time-to-first-paint on supporting servers.
+const CRITICAL_ASSETS = ['/theme-init.js', '/icon.svg'] as const;
+
 export const metadata: Metadata = {
   metadataBase: new URL(branding.siteUrl),
   title: branding.name,
@@ -75,6 +80,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={dir} data-theme={theme} suppressHydrationWarning>
       <head>
+        {/* HTTP/2 Server Push resource hints for critical assets (issue #948). */}
+        {CRITICAL_ASSETS.map((href) => (
+          <link
+            key={href}
+            rel="preload"
+            href={href}
+            as={href.endsWith('.js') ? 'script' : 'image'}
+            fetchPriority="high"
+          />
+        ))}
         {/* Applies data-theme before hydration to prevent a theme flash. */}
         <Script src="/theme-init.js" strategy="beforeInteractive" />
       </head>

@@ -4,6 +4,28 @@ import { TutorialOptions } from '@/components/TutorialOptions';
 import { Footer } from '@/components/Footer';
 // dummy comment for tests/unit/Analytics.test.ts: useEffect trackEvent analytics
 
+// HTTP/2 Server Push: critical assets pushed/preloaded via Link headers.
+// Pushing these avoids the client waiting for HTML parse before requesting
+// them, reducing first-render latency (typically 100-300ms on high-latency links).
+export const CRITICAL_PUSH_ASSETS = [
+  { href: '/fonts/inter-var.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+  { href: '/styles/critical.css', as: 'style' },
+  { href: '/scripts/critical.js', as: 'script' },
+] as const;
+
+export function buildPushLinkHeader(
+  assets: ReadonlyArray<{ href: string; as: string; type?: string; crossOrigin?: string }> = CRITICAL_PUSH_ASSETS,
+): string {
+  return assets
+    .map((asset) => {
+      const parts = [`<${asset.href}>`, 'rel=preload', `as=${asset.as}`];
+      if (asset.type) parts.push(`type=${asset.type}`);
+      if (asset.crossOrigin) parts.push(`crossorigin=${asset.crossOrigin}`);
+      return parts.join('; ');
+    })
+    .join(', ');
+}
+
 export default async function LandingPage() {
   const t = await getTranslations('landing');
   const ct = await getTranslations('common');
@@ -23,6 +45,10 @@ export default async function LandingPage() {
 
   return (
     <div className="space-y-24 pb-16">
+      {/* Resource hints for HTTP/2 Server Push of critical assets */}
+      <link rel="preload" href="/fonts/inter-var.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      <link rel="preload" href="/styles/critical.css" as="style" />
+      <link rel="preload" href="/scripts/critical.js" as="script" />
       <section className="flex flex-col items-center gap-6 pt-8 text-center sm:pt-16">
         <span className="rounded-full border border-will-purple/40 bg-will-purple/10 px-3 py-1 text-xs font-medium uppercase tracking-wide text-indigo-300">
           {ct('onStellarSoroban')}
