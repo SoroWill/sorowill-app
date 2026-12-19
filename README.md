@@ -182,5 +182,8 @@ To add support for a new language:
 
 ## Handsoff notes
 
-<!-- handsoff-issue-969 -->
-- #969: Add infinite scroll
+<!-- handsoff-issue-980 -->
+- #980: Implement search suggestions
+
+<!-- handsoff-issue-983 -->
+- #983: Add trending searches
