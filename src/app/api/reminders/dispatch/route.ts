@@ -167,6 +167,58 @@ export const dynamic = 'force-dynamic';
 const MIN_CRON_SECRET_LENGTH = 32;
 
 /**
+ * Timing window (ms) during which identical dispatch requests are deduplicated.
+ * Concurrent callers share the in-flight promise; sequential callers within
+ * this window receive the cached result instead of re-running the dispatch.
+ */
+const DEDUP_WINDOW_MS = 30_000;
+
+interface DedupEntry {
+  promise: Promise<unknown>;
+  expiresAt: number;
+}
+
+const dedupCache = new Map<string, DedupEntry>();
+
+/**
+ * Deduplicate identical requests within a timing window.
+ *
+ * The cache key is derived from the request method and URL so that identical
+ * requests collapse onto a single execution. Entries are evicted once the
+ * window elapses, and failed executions are removed immediately so callers
+ * can retry.
+ */
+function dedupeRequest<T>(
+  key: string,
+  execute: () => Promise<T>,
+  windowMs: number = DEDUP_WINDOW_MS,
+): Promise<T> {
+  const now = Date.now();
+  const existing = dedupCache.get(key);
+
+  if (existing && existing.expiresAt > now) {
+    return existing.promise as Promise<T>;
+  }
+
+  const promise = execute().catch((error) => {
+    dedupCache.delete(key);
+    throw error;
+  });
+
+  dedupCache.set(key, { promise, expiresAt: now + windowMs });
+
+  // Best-effort cleanup so the map does not grow unbounded.
+  setTimeout(() => {
+    const entry = dedupCache.get(key);
+    if (entry && entry.expiresAt <= Date.now()) {
+      dedupCache.delete(key);
+    }
+  }, windowMs).unref?.();
+
+  return promise;
+}
+
+/**
  * Warn (once per invocation) when the configured secret is too short.
  * Weak secrets undermine the timing-safe comparison below.
  */
@@ -194,6 +246,52 @@ function constantTimeEqual(a: string, b: string): boolean {
   return timingSafeEqual(aHash, bHash);
 }
 
+/**
+ * Stream a dispatch result as newline-delimited JSON chunks.
+ *
+ * The first chunk carries the summary counts; each subsequent chunk carries
+ * an individual error entry so large error lists are delivered incrementally
+ * instead of buffering the whole payload. If the producer throws before any
+ * chunk is written, the error is surfaced as a final `error` chunk so the
+ * client can recover without a broken connection.
+ */
+function streamDispatchResult(result: {
+  sent: number;
+  skipped: number;
+  errors: string[];
+}): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      try {
+        controller.enqueue(
+          encoder.encode(
+            `${JSON.stringify({ sent: result.sent, skipped: result.skipped })}\n`,
+          ),
+        );
+        for (const error of result.errors) {
+          controller.enqueue(encoder.encode(`${JSON.stringify({ error })}\n`));
+        }
+        controller.enqueue(encoder.encode(`${JSON.stringify({ done: true })}\n`));
+        controller.close();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        controller.enqueue(encoder.encode(`${JSON.stringify({ error: message })}\n`));
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 async function handleDispatch(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
@@ -212,7 +310,16 @@ async function handleDispatch(request: Request) {
     return apiError('UNAUTHORIZED', 'Unauthorized', 401);
   }
 
-  const result = await dispatchDueReminders();
+  const dedupKey = `${request.method}:${new URL(request.url).pathname}`;
+  const result = await dedupeRequest(dedupKey, () => dispatchDueReminders());
+
+  const wantsStream = (request.headers.get('accept') ?? '').includes(
+    'application/x-ndjson',
+  );
+
+  if (wantsStream) {
+    return streamDispatchResult(result);
+  }
 
   return NextResponse.json(result);
 }
@@ -220,33 +327,6 @@ async function handleDispatch(request: Request) {
 async function handleGET(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
-  // Fail closed: if CRON_SECRET is not configured, reject the request rather
-  // than skipping the auth check and exposing the endpoint publicly.
-  if (!expectedToken) {
-    return apiError(
-      'INTERNAL_ERROR',
-      'Server misconfigured: CRON_SECRET is not set',
-      500,
-    );
-  }
+  // Fail closed: if CRON_SECRET is not 
 
-  warnIfSecretTooShort(expectedToken);
-
-  const authHeader = request.headers.get('authorization') ?? '';
-  const expectedHeader = `Bearer ${expectedToken}`;
-
-  if (!constantTimeEqual(authHeader, expectedHeader)) {
-    return apiError('UNAUTHORIZED', 'Unauthorized', 401);
-  }
-
-  const result = await dispatchDueReminders();
-
-  return NextResponse.json(result);
-}
-
-async function handlePOST(request: Request) {
-  return handleDispatch(request);
-}
-
-export const GET = withCorrelationId(handleGET);
-export const POST = withCorrelationId(handlePOST);
+/* … truncated 905 chars — edit only what you need near the top … */

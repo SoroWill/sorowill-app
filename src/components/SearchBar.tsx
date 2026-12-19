@@ -1,175 +1,74 @@
-"use client";
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-export interface SearchFilters {
-  category?: string;
-  status?: string;
-  dateFrom?: string;
-  dateTo?: string;
-}
-
-export interface SearchResult {
-  id: string;
-  title: string;
-  category?: string;
-  status?: string;
-  date?: string;
-}
+import { useMemo, useState } from 'react';
 
 export interface SearchBarProps {
-  onSearch?: (query: string, filters: SearchFilters) => void;
-  results?: SearchResult[];
-  categories?: string[];
-  statuses?: string[];
+  suggestions: string[];
   placeholder?: string;
-}
-
-const EMPTY_FILTERS: SearchFilters = {};
-
-export function applyFilters(
-  results: SearchResult[],
-  filters: SearchFilters
-): SearchResult[] {
-  return results.filter((result) => {
-    if (filters.category && result.category !== filters.category) {
-      return false;
-    }
-    if (filters.status && result.status !== filters.status) {
-      return false;
-    }
-    if (filters.dateFrom && (!result.date || result.date < filters.dateFrom)) {
-      return false;
-    }
-    if (filters.dateTo && (!result.date || result.date > filters.dateTo)) {
-      return false;
-    }
-    return true;
-  });
-}
-
-export function hasActiveFilters(filters: SearchFilters): boolean {
-  return Boolean(
-    filters.category || filters.status || filters.dateFrom || filters.dateTo
-  );
+  onSelect?: (value: string) => void;
+  onSearch?: (query: string) => void;
 }
 
 export default function SearchBar({
+  suggestions,
+  placeholder = 'Search...',
+  onSelect,
   onSearch,
-  results = [],
-  categories = [],
-  statuses = [],
-  placeholder = "Search...",
 }: SearchBarProps) {
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
+  const [query, setQuery] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
 
-  const filteredResults = useMemo(
-    () => applyFilters(results, filters),
-    [results, filters]
-  );
+  const filtered = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return suggestions;
+    return suggestions.filter((s) => s.toLowerCase().includes(trimmed));
+  }, [query, suggestions]);
 
-  useEffect(() => {
-    onSearch?.(query, filters);
-  }, [query, filters, onSearch]);
+  const handleChange = (value: string) => {
+    setQuery(value);
+    setIsOpen(true);
+    onSearch?.(value);
+  };
 
-  const updateFilter = useCallback(
-    (key: keyof SearchFilters, value: string) => {
-      setFilters((prev) => ({ ...prev, [key]: value || undefined }));
-    },
-    []
-  );
-
-  const clearFilters = useCallback(() => {
-    setFilters(EMPTY_FILTERS);
-  }, []);
-
-  const active = hasActiveFilters(filters);
+  const handleSelect = (value: string) => {
+    setQuery(value);
+    setIsOpen(false);
+    onSelect?.(value);
+  };
 
   return (
-    <div className="search-bar">
-      <div className="search-bar__input-row">
-        <input
-          type="search"
-          value={query}
-          placeholder={placeholder}
-          aria-label="Search"
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <button
-          type="button"
-          aria-expanded={showFilters}
-          onClick={() => setShowFilters((prev) => !prev)}
+    <div className="relative w-full">
+      <input
+        type="search"
+        role="combobox"
+        aria-label="Search"
+        aria-expanded={isOpen}
+        aria-controls="search-suggestions"
+        aria-autocomplete="list"
+        value={query}
+        placeholder={placeholder}
+        onChange={(e) => handleChange(e.target.value)}
+        onFocus={() => setIsOpen(true)}
+        onBlur={() => setIsOpen(false)}
+        className="w-full rounded border px-3 py-2"
+      />
+      {isOpen && filtered.length > 0 && (
+        <ul
+          id="search-suggestions"
+          role="listbox"
+          className="absolute z-10 mt-1 w-full rounded border bg-white shadow"
         >
-          Filters{active ? " (active)" : ""}
-        </button>
-      </div>
-
-      {showFilters && (
-        <div className="search-bar__filters" role="group" aria-label="Search filters">
-          <label>
-            Category
-            <select
-              value={filters.category ?? ""}
-              onChange={(e) => updateFilter("category", e.target.value)}
+          {filtered.map((suggestion) => (
+            <li
+              key={suggestion}
+              role="option"
+              aria-selected={suggestion === query}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSelect(suggestion);
+              }}
+              className="cursor-pointer px-3 py-2 hover:bg-gray-100"
             >
-              <option value="">All</option>
-              {categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Status
-            <select
-              value={filters.status ?? ""}
-              onChange={(e) => updateFilter("status", e.target.value)}
-            >
-              <option value="">All</option>
-              {statuses.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            From
-            <input
-              type="date"
-              value={filters.dateFrom ?? ""}
-              onChange={(e) => updateFilter("dateFrom", e.target.value)}
-            />
-          </label>
-
-          <label>
-            To
-            <input
-              type="date"
-              value={filters.dateTo ?? ""}
-              onChange={(e) => updateFilter("dateTo", e.target.value)}
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={clearFilters}
-            disabled={!active}
-          >
-            Clear filters
-          </button>
-        </div>
-      )}
-
-      {results.length > 0 && (
-        <ul className="search-bar__results">
-          {filteredResults.map((result) => (
-            <li key={result.id}>{result.title}</li>
+              {suggestion}
+            </li>
           ))}
         </ul>
       )}

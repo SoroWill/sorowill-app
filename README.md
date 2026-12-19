@@ -182,8 +182,8 @@ To add support for a new language:
 
 ## Handsoff notes
 
-<!-- handsoff-issue-977 -->
-- #977: Add faceted search
+<!-- handsoff-issue-980 -->
+- #980: Implement search suggestions
 
-<!-- handsoff-issue-979 -->
-- #979: Add search results highlighting
+<!-- handsoff-issue-983 -->
+- #983: Add trending searches

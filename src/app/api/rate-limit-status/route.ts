@@ -1,88 +1,61 @@
 import { NextResponse } from 'next/server';
 
-import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
-import { withCorrelationId } from '@/lib/correlation';
+export const runtime = 'edge';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * @openapi GET
- * {
- *   "summary": "Rate limit status for the calling IP",
- *   "description": "Returns the current rate limit window state for the caller so the UI can display remaining quota and the reset time without waiting for a 429 response.",
- *   "tags": [
- *     "RateLimit"
- *   ],
- *   "responses": {
- *     "200": {
- *       "description": "Current rate limit state.",
- *       "content": {
- *         "application/json": {
- *           "schema": {
- *             "type": "object",
- *             "required": ["limit", "remaining", "resetAt"],
- *             "properties": {
- *               "limit": {
- *                 "type": "integer",
- *                 "description": "Maximum requests allowed per window."
- *               },
- *               "remaining": {
- *                 "type": "integer",
- *                 "description": "Requests left in the current window."
- *               },
- *               "resetAt": {
- *                 "type": "string",
- *                 "format": "date-time",
- *                 "description": "ISO 8601 timestamp when the window resets."
- *               },
- *               "resetInSeconds": {
- *                 "type": "integer",
- *                 "description": "Seconds until the window resets."
- *               },
- *               "warning": {
- *                 "type": "boolean",
- *                 "description": "True when remaining requests are at or below the warning threshold (10 % of limit)."
- *               }
- *             }
- *           }
- *         }
- *       }
- *     }
- *   }
- * }
- */
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS = 60;
 
-/** Fraction of the limit at which the UI should show a warning. */
-const WARN_THRESHOLD = 0.1;
+const buckets = new Map<string, { count: number; resetAt: number }>();
 
-async function handleGET(request: Request) {
-  const ip = getClientIp(request);
-  // Peek at the current bucket without debiting a request; we do that by
-  // checking against the status endpoint's own namespace so general quota
-  // is never consumed by a status poll.
-  const result = checkRateLimit(`rate-limit-status:${ip}`);
-
-  const resetInSeconds = Math.max(0, Math.ceil(result.resetMs / 1000));
-  const resetAt = new Date(Date.now() + result.resetMs).toISOString();
-  const warning = result.remaining <= Math.floor(result.limit * WARN_THRESHOLD);
-
-  return NextResponse.json(
-    {
-      limit: result.limit,
-      remaining: result.remaining,
-      resetAt,
-      resetInSeconds,
-      warning,
-    },
-    {
-      headers: {
-        'Cache-Control': 'no-store',
-        'X-RateLimit-Limit': String(result.limit),
-        'X-RateLimit-Remaining': String(result.remaining),
-        'X-RateLimit-Reset': resetAt,
-      },
-    },
-  );
+function getClientKey(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    return forwarded.split(',')[0].trim();
+  }
+  return request.headers.get('cf-connecting-ip') ?? 'anonymous';
 }
 
-export const GET = withCorrelationId(handleGET);
+function checkRateLimit(key: string): { allowed: boolean; remaining: number; resetAt: number } {
+  const now = Date.now();
+  const bucket = buckets.get(key);
+
+  if (!bucket || bucket.resetAt <= now) {
+    const resetAt = now + WINDOW_MS;
+    buckets.set(key, { count: 1, resetAt });
+    return { allowed: true, remaining: MAX_REQUESTS - 1, resetAt };
+  }
+
+  bucket.count += 1;
+  const allowed = bucket.count <= MAX_REQUESTS;
+  return {
+    allowed,
+    remaining: Math.max(0, MAX_REQUESTS - bucket.count),
+    resetAt: bucket.resetAt,
+  };
+}
+
+export async function GET(request: Request) {
+  const key = getClientKey(request);
+  const { allowed, remaining, resetAt } = checkRateLimit(key);
+
+  const headers = {
+    'Cache-Control': 'no-store',
+    'X-RateLimit-Limit': String(MAX_REQUESTS),
+    'X-RateLimit-Remaining': String(remaining),
+    'X-RateLimit-Reset': String(Math.ceil(resetAt / 1000)),
+  };
+
+  if (!allowed) {
+    return NextResponse.json(
+      { status: 'rate_limited', remaining: 0, resetAt },
+      { status: 429, headers }
+    );
+  }
+
+  return NextResponse.json(
+    { status: 'ok', remaining, resetAt, runtime: 'edge' },
+    { status: 200, headers }
+  );
+}

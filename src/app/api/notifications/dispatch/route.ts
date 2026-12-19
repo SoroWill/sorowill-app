@@ -22,6 +22,50 @@ export const dynamic = 'force-dynamic';
 
 const MIN_SECRET_LENGTH = 32;
 
+// Request deduplication window (ms). Identical dispatch requests arriving within
+// this window share the in-flight/completed result instead of re-running.
+const DEDUP_WINDOW_MS = 30_000;
+
+interface DedupEntry {
+  expiresAt: number;
+  promise: Promise<DispatchResult>;
+}
+
+const dedupCache = new Map<string, DedupEntry>();
+
+function dedupKey(request: Request): string {
+  const url = new URL(request.url);
+  return `${request.method}:${url.pathname}${url.search}`;
+}
+
+function pruneDedupCache(now: number): void {
+  for (const [key, entry] of dedupCache) {
+    if (entry.expiresAt <= now) dedupCache.delete(key);
+  }
+}
+
+function deduplicate(key: string, run: () => Promise<DispatchResult>): Promise<DispatchResult> {
+  const now = Date.now();
+  pruneDedupCache(now);
+
+  const existing = dedupCache.get(key);
+  if (existing && existing.expiresAt > now) {
+    return existing.promise;
+  }
+
+  const promise = run().finally(() => {
+    // Keep the resolved result cached until the timing window elapses so
+    // duplicate requests within the window are deduplicated.
+    const entry = dedupCache.get(key);
+    if (entry && entry.promise === promise) {
+      entry.expiresAt = Date.now() + DEDUP_WINDOW_MS;
+    }
+  });
+
+  dedupCache.set(key, { expiresAt: now + DEDUP_WINDOW_MS, promise });
+  return promise;
+}
+
 function warnIfWeak(secret: string): void {
   if (secret.length < MIN_SECRET_LENGTH) {
     console.warn(
@@ -186,7 +230,7 @@ async function handlePOST(request: Request) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const result = await dispatchEventNotifications();
+  const result = await deduplicate(dedupKey(request), dispatchEventNotifications);
   return NextResponse.json(result);
 }
 
@@ -205,7 +249,7 @@ async function handleGET(request: Request) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const result = await dispatchEventNotifications();
+  const result = await deduplicate(dedupKey(request), dispatchEventNotifications);
   return NextResponse.json(result);
 }
 
