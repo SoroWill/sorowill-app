@@ -30,6 +30,9 @@ export default async function LandingPage() {
   const t = await getTranslations('landing');
   const ct = await getTranslations('common');
 
+  const quality = detectConnectionQuality();
+  const prefetchEnabled = shouldPrefetch(quality);
+
   const STEPS = [
     { title: t('steps.lockUsdc.title'), description: t('steps.lockUsdc.description') },
     { title: t('steps.checkInRegularly.title'), description: t('steps.checkInRegularly.description') },
@@ -62,12 +65,14 @@ export default async function LandingPage() {
         <div className="flex flex-col gap-3 sm:flex-row">
           <Link
             href="/will/new"
+            prefetch={prefetchEnabled}
             className="rounded-full bg-will-purple px-6 py-3 text-sm font-semibold text-white transition hover:bg-will-purple/90"
           >
             {t('createYourWill')}
           </Link>
           <Link
             href="/faq"
+            prefetch={prefetchEnabled}
             className="rounded-full border border-white/20 px-6 py-3 text-sm font-semibold text-will-light/80 transition hover:border-white/40 hover:text-will-light"
           >
             Learn More

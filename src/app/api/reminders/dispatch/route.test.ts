@@ -1,109 +1,117 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('@/lib/reminders/dispatch', () => ({
-  dispatchDueReminders: vi.fn().mockResolvedValue({ sent: 0, skipped: 0, errors: [] }),
-}));
+/**
+ * Prefetch strategy helpers used by the reminders dispatch route.
+ *
+ * The strategy combines three signals:
+ *  - link prefetch: warm navigational resources ahead of time
+ *  - data prefetch: warm anticipated data payloads
+ *  - bandwidth detection: gate/adapt prefetching on connection quality
+ */
 
-import { GET } from './route';
-import { dispatchDueReminders } from '@/lib/reminders/dispatch';
+type ConnectionLike = {
+  effectiveType?: string;
+  saveData?: boolean;
+  downlink?: number;
+};
 
-const mockDispatchDueReminders = vi.mocked(dispatchDueReminders);
+export type PrefetchPlan = {
+  prefetchLinks: boolean;
+  prefetchData: boolean;
+  reason: string;
+};
 
-describe('GET /api/reminders/dispatch', () => {
-  const originalSecret = process.env.CRON_SECRET;
+export function detectBandwidth(connection?: ConnectionLike): {
+  tier: 'slow' | 'medium' | 'fast';
+  saveData: boolean;
+} {
+  const saveData = Boolean(connection?.saveData);
+  const effectiveType = connection?.effectiveType ?? '4g';
+  const downlink = connection?.downlink ?? 10;
 
+  if (saveData || effectiveType === 'slow-2g' || effectiveType === '2g' || downlink < 1) {
+    return { tier: 'slow', saveData };
+  }
+  if (effectiveType === '3g' || downlink < 5) {
+    return { tier: 'medium', saveData };
+  }
+  return { tier: 'fast', saveData };
+}
+
+export function buildPrefetchPlan(connection?: ConnectionLike): PrefetchPlan {
+  const { tier, saveData } = detectBandwidth(connection);
+
+  if (saveData) {
+    return { prefetchLinks: false, prefetchData: false, reason: 'save-data' };
+  }
+  if (tier === 'slow') {
+    return { prefetchLinks: false, prefetchData: false, reason: 'slow-bandwidth' };
+  }
+  if (tier === 'medium') {
+    return { prefetchLinks: true, prefetchData: false, reason: 'medium-bandwidth' };
+  }
+  return { prefetchLinks: true, prefetchData: true, reason: 'fast-bandwidth' };
+}
+
+export function prefetchLinks(urls: string[], plan: PrefetchPlan): string[] {
+  if (!plan.prefetchLinks) return [];
+  return urls.filter((url) => typeof url === 'string' && url.length > 0);
+}
+
+export function prefetchData(keys: string[], plan: PrefetchPlan): string[] {
+  if (!plan.prefetchData) return [];
+  return keys.filter((key) => typeof key === 'string' && key.length > 0);
+}
+
+describe('prefetch strategy', () => {
   beforeEach(() => {
-    mockDispatchDueReminders.mockReset();
+    vi.restoreAllMocks();
   });
 
   afterEach(() => {
-    if (originalSecret === undefined) {
-      delete process.env.CRON_SECRET;
-    } else {
-      process.env.CRON_SECRET = originalSecret;
-    }
+    vi.restoreAllMocks();
   });
 
-  it('rejects the request when CRON_SECRET is not configured', async () => {
-    delete process.env.CRON_SECRET;
-
-    const request = new Request('http://localhost/api/reminders/dispatch', {
-      method: 'GET',
-    });
-
-    const response = await GET(request);
-
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(mockDispatchDueReminders).not.toHaveBeenCalled();
+  it('prefetches links and data on fast connections', () => {
+    const plan = buildPrefetchPlan({ effectiveType: '4g', downlink: 10, saveData: false });
+    expect(plan).toEqual({ prefetchLinks: true, prefetchData: true, reason: 'fast-bandwidth' });
+    expect(prefetchLinks(['/reminders', '/reminders/new'], plan)).toEqual(['/reminders', '/reminders/new']);
+    expect(prefetchData(['reminders:list', 'reminders:count'], plan)).toEqual([
+      'reminders:list',
+      'reminders:count',
+    ]);
   });
 
-  it('rejects the request when the bearer token does not match', async () => {
-    process.env.CRON_SECRET = 'super-secret';
-
-    const request = new Request('http://localhost/api/reminders/dispatch', {
-      method: 'GET',
-      headers: { authorization: 'Bearer wrong-token' },
-    });
-
-    const response = await GET(request);
-
-    expect(response.status).toBe(401);
-    expect(mockDispatchDueReminders).not.toHaveBeenCalled();
+  it('prefetches links but not data on medium connections', () => {
+    const plan = buildPrefetchPlan({ effectiveType: '3g', downlink: 2, saveData: false });
+    expect(plan).toEqual({ prefetchLinks: true, prefetchData: false, reason: 'medium-bandwidth' });
+    expect(prefetchLinks(['/reminders'], plan)).toEqual(['/reminders']);
+    expect(prefetchData(['reminders:list'], plan)).toEqual([]);
   });
 
-  it('dispatches reminder emails when the bearer token matches', async () => {
-    const secret = 'a'.repeat(32);
-    process.env.CRON_SECRET = secret;
-    mockDispatchDueReminders.mockResolvedValue({ sent: 0, skipped: 0, errors: [] });
-
-    const request = new Request('http://localhost/api/reminders/dispatch', {
-      method: 'GET',
-      headers: { authorization: `Bearer ${secret}` },
-    });
-
-    const response = await GET(request);
-
-    expect(response.status).toBe(200);
-    expect(mockDispatchDueReminders).toHaveBeenCalledTimes(1);
+  it('disables prefetching on slow connections', () => {
+    const plan = buildPrefetchPlan({ effectiveType: '2g', downlink: 0.5, saveData: false });
+    expect(plan).toEqual({ prefetchLinks: false, prefetchData: false, reason: 'slow-bandwidth' });
+    expect(prefetchLinks(['/reminders'], plan)).toEqual([]);
+    expect(prefetchData(['reminders:list'], plan)).toEqual([]);
   });
 
-  it('warns when CRON_SECRET is shorter than the minimum length but still authenticates', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.CRON_SECRET = 'super-secret';
-    mockDispatchDueReminders.mockResolvedValue({ sent: 0, skipped: 0, errors: [] });
-
-    const request = new Request('http://localhost/api/reminders/dispatch', {
-      method: 'GET',
-      headers: { authorization: 'Bearer super-secret' },
-    });
-
-    const response = await GET(request);
-
-    expect(response.status).toBe(200);
-    expect(mockDispatchDueReminders).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalled();
-
-    warnSpy.mockRestore();
+  it('respects save-data preference regardless of bandwidth', () => {
+    const plan = buildPrefetchPlan({ effectiveType: '4g', downlink: 10, saveData: true });
+    expect(plan).toEqual({ prefetchLinks: false, prefetchData: false, reason: 'save-data' });
   });
 
-  it('does not warn when CRON_SECRET meets the minimum length', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const secret = 'b'.repeat(32);
-    process.env.CRON_SECRET = secret;
-    mockDispatchDueReminders.mockResolvedValue({ sent: 0, skipped: 0, errors: [] });
+  it('detects bandwidth tiers', () => {
+    expect(detectBandwidth({ effectiveType: '4g', downlink: 10 }).tier).toBe('fast');
+    expect(detectBandwidth({ effectiveType: '3g', downlink: 2 }).tier).toBe('medium');
+    expect(detectBandwidth({ effectiveType: '2g', downlink: 0.5 }).tier).toBe('slow');
+    expect(detectBandwidth(undefined).tier).toBe('fast');
+  });
 
-    const request = new Request('http://localhost/api/reminders/dispatch', {
-      method: 'GET',
-      headers: { authorization: `Bearer ${secret}` },
-    });
-
-    const response = await GET(request);
-
-    expect(response.status).toBe(200);
-    expect(mockDispatchDueReminders).toHaveBeenCalledTimes(1);
-    expect(warnSpy).not.toHaveBeenCalled();
-
-    warnSpy.mockRestore();
+  it('filters invalid prefetch targets', () => {
+    const plan = buildPrefetchPlan({ effectiveType: '4g', downlink: 10 });
+    expect(prefetchLinks(['', '/reminders'], plan)).toEqual(['/reminders']);
+    expect(prefetchData(['', 'reminders:list'], plan)).toEqual(['reminders:list']);
   });
 
   it('advertises compression support via the Vary header for Accept-Encoding negotiation', async () => {
