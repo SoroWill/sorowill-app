@@ -1,37 +1,38 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import SearchBar from './SearchBar';
 
-describe('SearchBar search history', () => {
-  beforeEach(() => {
-    localStorage.clear();
+describe('SearchBar', () => {
+  const suggestions = ['Apple', 'Banana', 'Cherry', 'Apricot'];
+
+  it('renders a search input', () => {
+    render(<SearchBar suggestions={suggestions} />);
+    expect(screen.getByRole('combobox', { name: /search/i })).toBeInTheDocument();
   });
 
-  it('stores search queries in history', () => {
-    render(<SearchBar onSearch={jest.fn()} />);
-    const input = screen.getByRole('searchbox');
-    fireEvent.change(input, { target: { value: 'alice' } });
-    fireEvent.submit(input.closest('form') as HTMLFormElement);
-
-    const history = JSON.parse(localStorage.getItem('search-history') || '[]');
-    expect(history).toContain('alice');
+  it('shows autocomplete suggestions when focused', () => {
+    render(<SearchBar suggestions={suggestions} />);
+    fireEvent.focus(screen.getByRole('combobox'));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(4);
   });
 
-  it('clears stored search history', () => {
-    localStorage.setItem('search-history', JSON.stringify(['alice', 'bob']));
-    render(<SearchBar onSearch={jest.fn()} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /clear history/i }));
-
-    expect(localStorage.getItem('search-history')).toBe('[]');
+  it('filters suggestions based on the query', () => {
+    render(<SearchBar suggestions={suggestions} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'ap' } });
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('Apple');
+    expect(options[1]).toHaveTextContent('Apricot');
   });
 
-  it('reuses a previous search query from history', () => {
-    localStorage.setItem('search-history', JSON.stringify(['alice']));
-    const onSearch = jest.fn();
-    render(<SearchBar onSearch={onSearch} />);
-
-    fireEvent.click(screen.getByText('alice'));
-
-    expect(onSearch).toHaveBeenCalledWith('alice');
+  it('calls onSelect when a suggestion is chosen', () => {
+    const onSelect = jest.fn();
+    render(<SearchBar suggestions={suggestions} onSelect={onSelect} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'ban' } });
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Banana' }));
+    expect(onSelect).toHaveBeenCalledWith('Banana');
+    expect(input).toHaveValue('Banana');
   });
 });
