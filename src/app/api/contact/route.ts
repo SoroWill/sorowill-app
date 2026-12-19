@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from 'next/server';
 
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? "support@example.com";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -11,14 +11,15 @@ const ALLOWED_FILE_TYPES = [
   "text/plain",
 ];
 
-interface ContactPayload {
-  name?: unknown;
-  email?: unknown;
-  message?: unknown;
+interface DedupEntry {
+  promise: Promise<NextResponse>;
+  timestamp: number;
 }
 
-function asTrimmedString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+const inFlight = new Map<string, DedupEntry>();
+
+function getDedupKey(request: NextRequest, body: string): string {
+  return `${request.method}:${request.nextUrl.pathname}:${body}`;
 }
 
 function validateFile(file: File): string | null {
@@ -74,14 +75,10 @@ export async function POST(request: Request) {
     message = asTrimmedString(payload.message);
   }
 
-  const errors: Record<string, string> = {};
-  if (!name) errors.name = "Name is required.";
-  if (!email) {
-    errors.email = "Email is required.";
-  } else if (!EMAIL_PATTERN.test(email)) {
-    errors.email = "Please enter a valid email address.";
-  }
-  if (!message) errors.message = "Message is required.";
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const body = await request.text();
+  const now = Date.now();
+  pruneExpired(now);
 
   if (file) {
     const fileError = validateFile(file);
@@ -92,39 +89,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ errors }, { status: 400 });
   }
 
-  // Deliver the submission to the support inbox. When a mail provider is
-  // configured (e.g. RESEND_API_KEY), forward the message there; otherwise
-  // log it so the submission is not silently lost.
-  const apiKey = process.env.RESEND_API_KEY;
+  if (existing && now - existing.timestamp <= DEDUP_WINDOW_MS) {
+    const response = await existing.promise;
+    return response.clone();
+  }
 
-  if (apiKey) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: process.env.SUPPORT_FROM_EMAIL ?? "onboarding@resend.dev",
-          to: SUPPORT_EMAIL,
-          reply_to: email,
-          subject: `Contact form submission from ${name}`,
-          text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
-        }),
-      });
+  const promise = handleContact(request, body);
+  inFlight.set(key, { promise, timestamp: now });
 
-      if (!response.ok) {
-        return NextResponse.json(
-          { error: "Unable to send your message. Please try again later." },
-          { status: 502 }
-        );
-      }
-    } catch {
-      return NextResponse.json(
-        { error: "Unable to send your message. Please try again later." },
-        { status: 502 }
-      );
+  try {
+    const response = await promise;
+    return response.clone();
+  } finally {
+    const entry = inFlight.get(key);
+    if (entry && entry.promise === promise) {
+      inFlight.delete(key);
     }
   } else {
     console.info("[contact] support message received", {
@@ -135,6 +114,4 @@ export async function POST(request: Request) {
       file: file ? { name: file.name, size: file.size, type: file.type } : null,
     });
   }
-
-  return NextResponse.json({ ok: true });
 }
