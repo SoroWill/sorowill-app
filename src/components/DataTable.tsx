@@ -17,6 +17,47 @@ export interface DataTableFilterOption {
   value: string;
 }
 
+/** Operators supported by column filters (#1047). */
+export type FilterOperator =
+  | 'contains'
+  | 'notContains'
+  | 'equals'
+  | 'notEquals'
+  | 'startsWith'
+  | 'endsWith'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'in'
+  | 'notIn'
+  | 'isEmpty'
+  | 'isNotEmpty';
+
+/** A single column filter condition. */
+export interface FilterCondition {
+  key: string;
+  operator?: FilterOperator;
+  value?: string | number | boolean | Date | null;
+  /** Upper bound for the `between` operator. */
+  valueTo?: string | number | boolean | Date | null;
+  /** Candidate values for the `in` / `notIn` operators. */
+  values?: Array<string | number | boolean>;
+}
+
+/** A group of conditions combined with a boolean operator. */
+export interface FilterGroup {
+  logic?: 'and' | 'or';
+  conditions: FilterNode[];
+}
+
+export type FilterNode = FilterCondition | FilterGroup;
+
+export function isFilterGroup(node: FilterNode): node is FilterGroup {
+  return Array.isArray((node as FilterGroup).conditions);
+}
+
 export interface DataTableColumn<T> {
   key: string;
   header: string;
