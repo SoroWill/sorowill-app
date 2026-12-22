@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+import { createMiddlewarePipeline, type Middleware } from '@/lib/middleware';
+
 /**
  * Edge-compatible middleware.
  *
@@ -12,15 +14,18 @@ export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 };
 
-export function middleware(request: NextRequest): NextResponse {
+/** Marks the response so downstream handlers/tests can see the edge runtime ran. */
+const edgeRuntimeMarker: Middleware = ({ request }, next) => {
   const response = NextResponse.next();
-
-  // Expose the edge runtime marker so downstream handlers/tests can verify
-  // that requests passed through the edge middleware.
   response.headers.set('x-edge-runtime', 'edge');
-  response.headers.set('x-edge-path', request.nextUrl.pathname);
+  response.headers.set('x-edge-path', new URL(request.url).pathname);
+  return next().then(() => response);
+};
 
-  return response;
+const pipeline = createMiddlewarePipeline([edgeRuntimeMarker], () => NextResponse.next());
+
+export function middleware(request: NextRequest): Promise<NextResponse> {
+  return pipeline.handle(request) as Promise<NextResponse>;
 }
 
 export default middleware;
