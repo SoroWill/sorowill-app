@@ -10,6 +10,8 @@
  * the admin API, which requires the `ADMIN_METRICS_TOKEN` bearer token.
  */
 
+import { getAppCacheStats, type CacheStats } from './appCache';
+
 export type MetricEventName =
   | 'wallet_connect'
   | 'will_created'
@@ -48,6 +50,7 @@ export interface MetricsSnapshot {
   users: { events: Record<string, number>; total: number };
   performance: { routes: RoutePerformance[]; totalRequests: number; errorRate: number };
   errors: { recent: ErrorSample[]; total: number };
+  cache: Record<string, CacheStats>;
 }
 
 const MAX_PERFORMANCE_SAMPLES = 1000;
@@ -141,6 +144,7 @@ export function getMetricsSnapshot(): MetricsSnapshot {
       recent: [...errorSamples].reverse(),
       total: totalErrors,
     },
+    cache: getAppCacheStats(),
   };
 }
 
