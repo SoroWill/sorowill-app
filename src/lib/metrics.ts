@@ -164,6 +164,7 @@ export function getMetricsSnapshot(): MetricsSnapshot {
       recent: [...errorSamples].reverse(),
       total: totalErrors,
     },
+    cache: getAppCacheStats(),
   };
 }
 
