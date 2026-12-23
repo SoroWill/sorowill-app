@@ -51,16 +51,14 @@ export function middleware(request: NextRequest): NextResponse {
   }
 
   const response = NextResponse.next();
-
-  // Expose the edge runtime marker so downstream handlers/tests can verify
-  // that requests passed through the edge middleware.
   response.headers.set('x-edge-runtime', 'edge');
   response.headers.set('x-edge-path', pathname);
   for (const [name, value] of Object.entries(rateHeaders)) {
     response.headers.set(name, value);
   }
 
-  return response;
+export function middleware(request: NextRequest): Promise<NextResponse> {
+  return pipeline.handle(request) as Promise<NextResponse>;
 }
 
 export default middleware;
