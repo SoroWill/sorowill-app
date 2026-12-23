@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 
+import { appObserver, type Subscription } from '@/lib/observer';
+
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
@@ -42,12 +44,15 @@ export function publishEvent(event: Omit<SSEEvent, 'id'>): SSEEvent {
   if (eventBuffer.length > MAX_BUFFERED_EVENTS) {
     eventBuffer.shift();
   }
+  // Notify observers subscribed through the app observer bus.
+  void appObserver.publish(fullEvent.event ?? 'message', fullEvent);
   return fullEvent;
 }
 
 export function resetEventBuffer(): void {
   eventBuffer.length = 0;
   nextEventId = 1;
+  appObserver.clear();
 }
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -67,12 +72,18 @@ export async function GET(request: NextRequest): Promise<Response> {
         }
       }
 
+      // Deliver live events published after this stream connected.
+      const subscription: Subscription = appObserver.subscribe<SSEEvent>('*', (event) => {
+        send(formatEvent(event));
+      });
+
       const heartbeat = setInterval(() => {
         send(`: heartbeat ${Date.now()}\n\n`);
       }, HEARTBEAT_INTERVAL_MS);
 
       const cleanup = () => {
         clearInterval(heartbeat);
+        subscription.unsubscribe();
         try {
           controller.close();
         } catch {
