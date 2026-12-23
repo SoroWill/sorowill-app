@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
+import NoResultsState from './NoResultsState';
+import { getRelatedSearches } from '../lib/relatedSearches';
 
 export interface SearchBarProps {
   suggestions: string[];
   placeholder?: string;
   onSelect?: (value: string) => void;
   onSearch?: (query: string) => void;
+  /** Number of results returned for the current query (undefined = not yet searched). */
+  resultCount?: number;
+  /** Past search history used for "did you mean" and related searches. */
+  searchHistory?: string[];
 }
 
 export default function SearchBar({
@@ -12,6 +18,8 @@ export default function SearchBar({
   placeholder = 'Search...',
   onSelect,
   onSearch,
+  resultCount,
+  searchHistory = [],
 }: SearchBarProps) {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -21,6 +29,15 @@ export default function SearchBar({
     if (!trimmed) return suggestions;
     return suggestions.filter((s) => s.toLowerCase().includes(trimmed));
   }, [query, suggestions]);
+
+  const related = useMemo(() => {
+    if (!query.trim() || filtered.length === 0) return [];
+    const allKnown = [...suggestions, ...searchHistory];
+    return getRelatedSearches(query, allKnown);
+  }, [query, filtered.length, suggestions, searchHistory]);
+
+  const showNoResults =
+    typeof resultCount === 'number' && resultCount === 0 && query.trim().length > 0;
 
   const handleChange = (value: string) => {
     setQuery(value);
@@ -50,6 +67,7 @@ export default function SearchBar({
         onBlur={() => setIsOpen(false)}
         className="w-full rounded border px-3 py-2"
       />
+
       {isOpen && filtered.length > 0 && (
         <ul
           id="search-suggestions"
@@ -71,6 +89,38 @@ export default function SearchBar({
             </li>
           ))}
         </ul>
+      )}
+
+      {isOpen && filtered.length > 0 && related.length > 0 && (
+        <div className="mt-2">
+          <p className="text-sm font-medium text-gray-500">Related searches</p>
+          <ul aria-label="Related searches" className="mt-1 space-y-1">
+            {related.map((rel) => (
+              <li key={rel}>
+                <button
+                  type="button"
+                  className="text-sm text-blue-600 hover:underline"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelect(rel);
+                  }}
+                >
+                  {rel}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {showNoResults && (
+        <div className="mt-2">
+          <NoResultsState
+            query={query}
+            searchHistory={searchHistory}
+            onSuggestionClick={(suggestion) => handleSelect(suggestion)}
+          />
+        </div>
       )}
     </div>
   );
