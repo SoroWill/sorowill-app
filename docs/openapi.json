@@ -12,6 +12,57 @@
     }
   ],
   "paths": {
+    "/api/ai-suggestions": {
+      "post": {
+        "summary": "Get AI-generated search suggestions",
+        "description": "Returns up to 5 search query suggestions related to the provided query. This is a stub implementation that derives suggestions from the query without calling an external LLM. Swap the stub body for a real LLM call when an AI provider is configured.",
+        "tags": [
+          "Search"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "query"
+                ],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "The search query to generate suggestions for."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestions returned successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid query parameter."
+          }
+        }
+      }
+    },
     "/api/auth/2fa/disable": {
       "post": {
         "summary": "Disable two-factor authentication",
@@ -148,98 +199,6 @@
           },
           "429": {
             "description": "Too many verification attempts."
-          }
-        }
-      }
-    },
-    "/api/compliance/reports": {
-      "post": {
-        "summary": "Generate a compliance report",
-        "description": "Builds a compliance report for the supplied wills, stores it and records the generation in the audit trail. Needs `Authorization: Bearer <COMPLIANCE_SECRET>` and is refused when the secret is not set.",
-        "tags": [
-          "Compliance"
-        ],
-        "security": [
-          {
-            "cronBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "periodStart": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "periodEnd": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "wills": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "The report was generated and stored.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComplianceReport"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The body is not valid JSON or the period is invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The bearer token is missing or wrong, or COMPLIANCE_SECRET is not set.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The Content-Type is not application/json.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests from this client.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -558,138 +517,6 @@
                 },
                 "example": {
                   "error": "Too many requests"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/public/v1/status": {
-      "get": {
-        "summary": "Public API status",
-        "description": "Health and version information for third-party integrations. Needs an OAuth access token from `/api/oauth/token` in the `Authorization: Bearer` header. Limited to 120 requests per minute per client.",
-        "tags": [
-          "Public API"
-        ],
-        "security": [
-          {
-            "oauth2": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The API is up.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "ok",
-                    "version",
-                    "serverTime"
-                  ],
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "version": {
-                      "type": "string"
-                    },
-                    "serverTime": {
-                      "type": "integer",
-                      "format": "int64",
-                      "description": "Epoch milliseconds."
-                    }
-                  }
-                },
-                "example": {
-                  "ok": true,
-                  "version": "0.1.0",
-                  "serverTime": 1767225600000
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The access token is missing, invalid or expired.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": "invalid_token"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests for this client.",
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the next attempt is allowed."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": "Too many requests"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/rate-limit-status": {
-      "get": {
-        "summary": "Rate limit status for the calling IP",
-        "description": "Returns the current rate limit window state for the caller so the UI can display remaining quota and the reset time without waiting for a 429 response.",
-        "tags": [
-          "RateLimit"
-        ],
-        "responses": {
-          "200": {
-            "description": "Current rate limit state.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "limit",
-                    "remaining",
-                    "resetAt"
-                  ],
-                  "properties": {
-                    "limit": {
-                      "type": "integer",
-                      "description": "Maximum requests allowed per window."
-                    },
-                    "remaining": {
-                      "type": "integer",
-                      "description": "Requests left in the current window."
-                    },
-                    "resetAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "ISO 8601 timestamp when the window resets."
-                    },
-                    "resetInSeconds": {
-                      "type": "integer",
-                      "description": "Seconds until the window resets."
-                    },
-                    "warning": {
-                      "type": "boolean",
-                      "description": "True when remaining requests are at or below the warning threshold (10 % of limit)."
-                    }
-                  }
                 }
               }
             }
