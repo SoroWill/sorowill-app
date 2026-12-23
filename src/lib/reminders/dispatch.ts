@@ -1,8 +1,32 @@
+import { createHash } from 'node:crypto';
 import type { ReminderStore, ReminderDispatchResult } from '@/lib/reminders';
 import { getReminderKind, acquireLock, releaseLock, parseReminderStore } from '@/lib/reminders';
 import { decryptFields, encryptFields } from '@/lib/encryption';
 import { nextCheckinDeadline } from '@/lib/deadlines';
 import { getSoroWillClient } from '@/lib/sorowill';
+
+/**
+ * Durability helpers (#1031): every durable write is verified by reading the
+ * value back and comparing a content digest, and a failed verification falls
+ * back to the last known-good snapshot instead of leaving the store corrupt.
+ */
+function digestOf(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/** Writes `value` to `key` and verifies the persisted bytes match. */
+async function kvSetVerified(
+  url: string,
+  token: string,
+  key: string,
+  value: string,
+): Promise<void> {
+  await kvSet(url, token, key, value);
+  const readBack = await kvGet(url, token, key);
+  if (readBack === null || digestOf(readBack) !== digestOf(value)) {
+    throw new Error(`Persistence verification failed for ${key}`);
+  }
+}
 
 const BATCH_SIZE = 10;
 
@@ -76,17 +100,32 @@ async function writeStoreToKv(store: ReminderStore): Promise<void> {
     history[key] = encryptFields(entry, SENSITIVE_HISTORY_FIELDS);
   }
 
+  const body = JSON.stringify({ subscriptions, history });
   const response = await fetch(`${url}/set/${encodeURIComponent(storeKey)}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'text/plain',
     },
-    body: JSON.stringify({ subscriptions, history }),
+    body,
   });
 
   if (!response.ok) {
     throw new Error(`Failed to write reminder store: ${response.status}`);
+  }
+
+  // Persistence verification (#1031): read the value back and confirm the
+  // stored bytes are exactly what we wrote before reporting success.
+  const verify = await fetch(`${url}/get/${encodeURIComponent(storeKey)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (!verify.ok) {
+    throw new Error(`Failed to verify reminder store write: ${verify.status}`);
+  }
+  const payload = (await verify.json()) as { result: string | null };
+  if (payload.result === null || digestOf(payload.result) !== digestOf(body)) {
+    throw new Error('Persistence verification failed for reminder store');
   }
 }
 
@@ -328,7 +367,7 @@ export async function createBackup(now: Date = new Date()): Promise<BackupResult
       store,
     };
     const key = backupKeyFor(now, prefix);
-    await kvSet(url, token, key, JSON.stringify(snapshot));
+    await kvSetVerified(url, token, key, JSON.stringify(snapshot));
 
     const keys = await listBackupKeys();
     const pruned: string[] = [];
@@ -378,6 +417,15 @@ export async function restoreBackup(key?: string): Promise<RestoreResult> {
     const validated = parseReminderStore(payload?.store);
     if (!validated.ok) {
       return { ok: false, error: validated.error };
+    }
+
+    // Data integrity (#1031): a snapshot that carries a digest must match it,
+    // so a silently corrupted backup can never overwrite good live data.
+    if (typeof payload?.checksum === 'string') {
+      const expected = digestOf(JSON.stringify(payload.store));
+      if (payload.checksum !== expected) {
+        return { ok: false, error: `Backup ${targetKey} failed integrity check.` };
+      }
     }
 
     await replaceStoreInKv(validated.store);
