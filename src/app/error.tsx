@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 
+import { runRecoveryProcedure } from '@/lib/appRecovery';
 import { formatError } from '@/lib/errors';
 
 const SUPPORT_URL = 'https://github.com/SoroWill/sorowill-app/issues';
