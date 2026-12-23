@@ -10,6 +10,8 @@
  * the admin API, which requires the `ADMIN_METRICS_TOKEN` bearer token.
  */
 
+import { samplingRateFromEnv, shouldSample, summariseSample, type SampleSummary } from '@/lib/sampling';
+
 export type MetricEventName =
   | 'wallet_connect'
   | 'will_created'
@@ -48,17 +50,30 @@ export interface MetricsSnapshot {
   users: { events: Record<string, number>; total: number };
   performance: { routes: RoutePerformance[]; totalRequests: number; errorRate: number };
   errors: { recent: ErrorSample[]; total: number };
+  sampling: { rate: number; performance: SampleSummary; errors: SampleSummary };
 }
 
 const MAX_PERFORMANCE_SAMPLES = 1000;
 const MAX_ERROR_SAMPLES = 100;
 const MAX_EVENT_NAMES = 50;
 
+/**
+ * Sampling rates for app data analysis (#1051). Defaults to 1 (keep everything) so behaviour is
+ * unchanged unless an operator opts in via `METRICS_SAMPLING_RATE` / `METRICS_ERROR_SAMPLING_RATE`.
+ */
+const PERFORMANCE_SAMPLING_RATE = samplingRateFromEnv('METRICS_SAMPLING_RATE', 1);
+const ERROR_SAMPLING_RATE = samplingRateFromEnv('METRICS_ERROR_SAMPLING_RATE', 1);
+
 const startedAt = Date.now();
 const eventCounts = new Map<string, number>();
 const performanceSamples: PerformanceSample[] = [];
 const errorSamples: ErrorSample[] = [];
 let totalErrors = 0;
+let performanceSeen = 0;
+let errorsSeen = 0;
+let performanceSampled = 0;
+let errorsSampled = 0;
+let sampleSequence = 0;
 
 function pushBounded<T>(buffer: T[], value: T, max: number): void {
   buffer.push(value);
@@ -72,15 +87,23 @@ export function recordEvent(name: MetricEventName | string, count = 1): void {
   eventCounts.set(name, (eventCounts.get(name) ?? 0) + Math.floor(count));
 }
 
-/** Records the duration and status of one handled request. */
+/** Records the duration and status of one handled request, subject to sampling. */
 export function recordPerformance(route: string, durationMs: number, status = 200): void {
   if (!Number.isFinite(durationMs) || durationMs < 0) return;
+  performanceSeen += 1;
+  sampleSequence += 1;
+  if (!shouldSample(`${route}:${sampleSequence}`, PERFORMANCE_SAMPLING_RATE)) return;
+  performanceSampled += 1;
   pushBounded(performanceSamples, { route, durationMs, status, at: Date.now() }, MAX_PERFORMANCE_SAMPLES);
 }
 
-/** Records one error, keeping the most recent samples for the dashboard. */
+/** Records one error, keeping the most recent samples for the dashboard, subject to sampling. */
 export function recordError(route: string, error: unknown, correlationId?: string): void {
   totalErrors += 1;
+  errorsSeen += 1;
+  sampleSequence += 1;
+  if (!shouldSample(`${route}:${correlationId ?? sampleSequence}`, ERROR_SAMPLING_RATE)) return;
+  errorsSampled += 1;
   const message = error instanceof Error ? error.message : String(error);
   pushBounded(
     errorSamples,

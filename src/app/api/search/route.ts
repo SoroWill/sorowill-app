@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { paginateCursor, paginateOffset, parsePaginationParams } from "@/lib/pagination";
 
 export interface SearchDocument {
   id: string;
@@ -128,16 +129,28 @@ function rankDocuments(index: IndexedDocument[], queryTokens: string[]): SearchR
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q") ?? "";
   const queryTokens = parseQuery(query);
+  const { limit, offset, cursor } = parsePaginationParams(request.nextUrl.searchParams);
 
   if (queryTokens.length === 0) {
-    return NextResponse.json({ query, results: [] });
+    return NextResponse.json({ query, results: [], total: 0, limit, offset, hasMore: false, nextCursor: null });
   }
 
   const documents: SearchDocument[] = [];
   const index = buildIndex(documents);
   const results = rankDocuments(index, queryTokens);
+  const page = cursor
+    ? paginateCursor(results, { limit, cursor })
+    : paginateOffset(results, { limit, offset });
 
-  return NextResponse.json({ query, results });
+  return NextResponse.json({
+    query,
+    results: page.items,
+    total: page.total,
+    limit: page.limit,
+    offset: page.offset,
+    hasMore: page.hasMore,
+    nextCursor: page.nextCursor,
+  });
 }
 
 export function searchDocuments(
