@@ -41,6 +41,25 @@ describe('GET /api/search', () => {
     );
   });
 
+  it('passes filter parameters through to the search layer', async () => {
+    mockSearch.mockResolvedValue([]);
+
+    const req = new Request(
+      'http://localhost/api/search?q=trust&category=docs&status=active&from=2026-01-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z',
+    );
+    await GET(req);
+
+    expect(mockSearch).toHaveBeenCalledWith(
+      'trust',
+      expect.objectContaining({
+        category: 'docs',
+        status: 'active',
+        from: '2026-01-01T00:00:00.000Z',
+        to: '2026-12-31T00:00:00.000Z',
+      }),
+    );
+  });
+
   it('returns 400 when query is missing', async () => {
     const req = new Request('http://localhost/api/search');
     const res = await GET(req);

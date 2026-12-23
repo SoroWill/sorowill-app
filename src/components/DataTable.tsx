@@ -1,17 +1,61 @@
 'use client';
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
+import { sortBy, type SortDirection } from '../lib/sorting';
 
-export type SortDirection = 'asc' | 'desc';
+export type { SortDirection };
 
 export interface SortRule {
   key: string;
   direction: SortDirection;
+  /** Reverse the comparison for this rule (alias of direction: 'desc'). */
+  reverse?: boolean;
 }
 
 export interface DataTableFilterOption {
   label: string;
   value: string;
+}
+
+/** Operators supported by column filters (#1047). */
+export type FilterOperator =
+  | 'contains'
+  | 'notContains'
+  | 'equals'
+  | 'notEquals'
+  | 'startsWith'
+  | 'endsWith'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'between'
+  | 'in'
+  | 'notIn'
+  | 'isEmpty'
+  | 'isNotEmpty';
+
+/** A single column filter condition. */
+export interface FilterCondition {
+  key: string;
+  operator?: FilterOperator;
+  value?: string | number | boolean | Date | null;
+  /** Upper bound for the `between` operator. */
+  valueTo?: string | number | boolean | Date | null;
+  /** Candidate values for the `in` / `notIn` operators. */
+  values?: Array<string | number | boolean>;
+}
+
+/** A group of conditions combined with a boolean operator. */
+export interface FilterGroup {
+  logic?: 'and' | 'or';
+  conditions: FilterNode[];
+}
+
+export type FilterNode = FilterCondition | FilterGroup;
+
+export function isFilterGroup(node: FilterNode): node is FilterGroup {
+  return Array.isArray((node as FilterGroup).conditions);
 }
 
 export interface DataTableColumn<T> {
@@ -87,19 +131,24 @@ export function sortRows<T>(rows: T[], columns: DataTableColumn<T>[], sortRules:
   if (sortRules.length === 0) return rows;
   const colMap = new Map(columns.map((c) => [c.key, c]));
 
-  return [...rows].sort((rowA, rowB) => {
-    for (const rule of sortRules) {
+  const criteria = sortRules
+    .map((rule) => {
       const col = colMap.get(rule.key);
-      if (!col) continue;
-      const cmp = col.sortComparator
-        ? col.sortComparator(rowA, rowB)
-        : compareValues(getCellValue(rowA, col), getCellValue(rowB, col));
-      if (cmp !== 0) {
-        return rule.direction === 'asc' ? cmp : -cmp;
-      }
-    }
-    return 0;
-  });
+      if (!col) return null;
+      return {
+        key: col.key,
+        accessor: (row: T) => getCellValue(row, col),
+        reverse: rule.reverse ?? rule.direction === 'desc',
+        comparator: col.sortComparator
+          ? (a: unknown, b: unknown) => col.sortComparator!(a as T, b as T)
+          : undefined,
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+      };
+    })
+    .filter((criterion): criterion is NonNullable<typeof criterion> => criterion !== null);
+
+  if (criteria.length === 0) return rows;
+  return sortBy(rows, criteria);
 }
 
 /**
