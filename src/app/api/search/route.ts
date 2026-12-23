@@ -74,56 +74,8 @@ function rankDocuments(index: IndexedDocument[], queryTokens: string[]): SearchR
   if (queryTokens.length === 0) {
     return [];
   }
-
-  const totalDocs = index.length;
-  const avgLength =
-    totalDocs > 0 ? index.reduce((sum, doc) => sum + doc.length, 0) / totalDocs : 0;
-
-  const documentFrequency = new Map<string, number>();
-  for (const token of queryTokens) {
-    let count = 0;
-    for (const doc of index) {
-      if (doc.tokens.has(token)) {
-        count += 1;
-      }
-    }
-    documentFrequency.set(token, count);
-  }
-
-  const results: SearchResult[] = [];
-
-  for (const doc of index) {
-    let score = 0;
-    const highlights: string[] = [];
-
-    for (const token of queryTokens) {
-      const termFrequency = doc.tokens.get(token) ?? 0;
-      if (termFrequency === 0) {
-        continue;
-      }
-
-      const df = documentFrequency.get(token) ?? 0;
-      const idf = Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5));
-      const lengthNorm =
-        avgLength > 0 ? 1 - B + B * (doc.length / avgLength) : 1;
-      const tf = (termFrequency * (K1 + 1)) / (termFrequency + K1 * lengthNorm);
-
-      score += idf * tf;
-      highlights.push(token);
-    }
-
-    if (score > 0) {
-      results.push({
-        id: doc.id,
-        title: doc.title,
-        content: doc.content,
-        score,
-        highlights,
-      });
-    }
-  }
-
-  return results.sort((a, b) => b.score - a.score);
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 export async function GET(request: NextRequest) {
