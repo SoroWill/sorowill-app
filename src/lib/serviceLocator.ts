@@ -81,13 +81,13 @@ export function createServiceLocator<
       registry.set(name, { factory, resolved: false });
     },
 
-    get(name) {
+    get<K extends keyof Services & string>(name: K) {
       const entry = registry.get(name);
       if (!entry) throw new ServiceNotFoundError(name);
       return resolve(entry) as Services[K];
     },
 
-    tryGet(name) {
+    tryGet<K extends keyof Services & string>(name: K) {
       const entry = registry.get(name);
       if (!entry) return undefined;
       return resolve(entry) as Services[K];

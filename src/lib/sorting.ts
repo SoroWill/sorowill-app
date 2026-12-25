@@ -46,7 +46,7 @@ export function compareSortValues(a: SortValue, b: SortValue): number {
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
-function isReverse(criterion: SortCriterion<unknown>): boolean {
+function isReverse<T>(criterion: SortCriterion<T>): boolean {
   if (criterion.reverse !== undefined) return criterion.reverse;
   return criterion.direction === 'desc';
 }

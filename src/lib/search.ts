@@ -184,6 +184,15 @@ export function searchDocuments(
 }
 
 /**
+ * Async entry point used by the `/api/search` route. There is no persisted
+ * document store wired up yet, so this always searches an empty corpus;
+ * once one exists, swap the `[]` below for the real document source.
+ */
+export async function search(query: string, options: SearchOptions = {}): Promise<SearchResult[]> {
+  return searchDocuments([], query, options);
+}
+
+/**
  * Filter suggestions by a query, matching case-insensitively against the
  * label and optional description. Results are ranked so that prefix matches
  * on the label come first, followed by substring matches, then description

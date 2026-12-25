@@ -104,26 +104,6 @@ function getCellValue<T>(row: T, column: DataTableColumn<T>): string | number | 
   return String(raw);
 }
 
-function compareValues(
-  a: string | number | boolean | Date | null | undefined,
-  b: string | number | boolean | Date | null | undefined,
-): number {
-  if (a == null && b == null) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
-
-  if (a instanceof Date && b instanceof Date) {
-    return a.getTime() - b.getTime();
-  }
-  if (typeof a === 'number' && typeof b === 'number') {
-    return a - b;
-  }
-  if (typeof a === 'boolean' && typeof b === 'boolean') {
-    return Number(a) - Number(b);
-  }
-  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
-}
-
 /**
  * Sort rows according to an ordered list of sort rules (multi-column sort).
  */

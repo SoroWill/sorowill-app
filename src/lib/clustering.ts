@@ -1,4 +1,4 @@
-import { cosineSimilarity } from "./vectorSearch.ts";
+import { cosineSimilarity } from "./vectorSearch";
 
 export interface ClusterItem {
   id: string;

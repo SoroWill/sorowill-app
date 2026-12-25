@@ -157,7 +157,7 @@ export function object<S extends Record<string, Schema<unknown>>>(
   shape: S,
   options: { optional?: readonly (keyof S)[] } = {},
 ): Schema<{ [K in keyof S]: S[K] extends Schema<infer T> ? T : never }> {
-  const optional = new Set<string>(options.optional ?? []);
+  const optional = new Set<string>((options.optional ?? []) as string[]);
   return makeSchema(
     (value, path) => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -231,6 +231,9 @@ export const addressBookEntrySchema = object({
 });
 
 export const addressBookSchema = array(addressBookEntrySchema, { maxLength: 200 });
+
+/** A single metadata value on an activity log entry: kept as plain text. */
+export const metadataValueSchema = string();
 
 /** Activity log entry, as stored in `sorowill:activity-log` (#894). */
 export const activityEntrySchema = object(

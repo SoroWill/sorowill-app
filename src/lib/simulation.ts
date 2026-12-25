@@ -9,7 +9,7 @@
  */
 import { WillStatus } from '@sorowill/sdk';
 
-import { estimateFee, type FeeBreakdown, type FeeOperation } from '@/lib/fees';
+import { estimateFee, type FeeBreakdown } from '@/lib/fees';
 
 /** A single simulated action taken by a scenario actor. */
 export type SimulationActionKind =
@@ -73,15 +73,6 @@ export interface SimulationResult {
 
 const MS_PER_DAY = 86_400_000;
 
-const ACTION_FEE_OPERATION: Record<SimulationActionKind, FeeOperation> = {
-  check_in: 'check_in',
-  emergency_check_in: 'emergency_check_in',
-  top_up: 'top_up',
-  trigger_will: 'trigger_will',
-  release_inheritance: 'release_inheritance',
-  cancel_will: 'cancel_will',
-};
-
 /** Validates a scenario, returning plain-language problems (empty when valid). */
 export function validateScenario(scenario: SimulationScenario): string[] {
   const problems: string[] = [];
@@ -115,7 +106,6 @@ export function validateScenario(scenario: SimulationScenario): string[] {
  * Actions are applied in day order; ties keep their declared order.
  */
 export function runSimulation(scenario: SimulationScenario): SimulationResult {
-  const start = 0;
   const events: SimulationEvent[] = [];
   let status: WillStatus = WillStatus.Active;
   let balance = scenario.initialBalanceStroops;
@@ -132,7 +122,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
     events.push({ day, kind, detail, balanceStroops: balance, status });
   };
 
-  const chargeFee = (kind: SimulationActionKind) => {
+  const chargeFee = () => {
     const fee = estimateFee(1);
     feesStroops += fee.totalStroops;
     feeOperations += 1;
@@ -165,7 +155,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
           push(action.atDay, 'rejected', `${action.kind} rejected: will is not active.`);
           break;
         }
-        chargeFee(action.kind);
+        chargeFee();
         lastCheckinDay = action.atDay;
         push(action.atDay, action.kind, 'Owner checked in.');
         break;
@@ -175,7 +165,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
           push(action.atDay, 'rejected', 'top_up rejected: will is not active.');
           break;
         }
-        chargeFee('top_up');
+        chargeFee();
         balance += action.amountStroops ?? 0;
         push(action.atDay, 'top_up', `Topped up by ${action.amountStroops ?? 0} stroops.`);
         break;
@@ -185,7 +175,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
           push(action.atDay, 'rejected', 'trigger_will rejected: will is not active.');
           break;
         }
-        chargeFee('trigger_will');
+        chargeFee();
         status = WillStatus.Triggered;
         triggerDay = action.atDay;
         push(action.atDay, 'trigger', 'Will triggered by guardians.');
@@ -200,7 +190,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
           push(action.atDay, 'rejected', 'release_inheritance rejected: grace period not over.');
           break;
         }
-        chargeFee('release_inheritance');
+        chargeFee();
         status = WillStatus.Released;
         push(action.atDay, 'release', 'Inheritance released to beneficiaries.');
         break;
@@ -210,7 +200,7 @@ export function runSimulation(scenario: SimulationScenario): SimulationResult {
           push(action.atDay, 'rejected', 'cancel_will rejected: will is not active.');
           break;
         }
-        chargeFee('cancel_will');
+        chargeFee();
         status = WillStatus.Cancelled;
         push(action.atDay, 'cancel', 'Will cancelled by owner.');
         break;

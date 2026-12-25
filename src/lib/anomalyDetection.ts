@@ -47,6 +47,8 @@ export interface AnomalyRule {
   /** Absolute floor so tiny baselines do not trigger on noise. */
   minValue: number;
   severity: AnomalySeverity;
+  /** How to collapse a window of samples into one number. Defaults to 'mean'. */
+  aggregate?: 'mean' | 'sum';
 }
 
 export interface AnomalyModelOptions {
@@ -83,6 +85,7 @@ export const DEFAULT_ANOMALY_RULES: readonly AnomalyRule[] = [
     multiplier: 3,
     minValue: 5,
     severity: 'high',
+    aggregate: 'sum',
   },
   {
     kind: 'event_burst',
@@ -91,6 +94,7 @@ export const DEFAULT_ANOMALY_RULES: readonly AnomalyRule[] = [
     multiplier: 4,
     minValue: 20,
     severity: 'low',
+    aggregate: 'sum',
   },
 ];
 
@@ -157,6 +161,16 @@ export class AnomalyModel {
     return samples.reduce((sum, s) => sum + s.value, 0) / samples.length;
   }
 
+  /** Sum of a sample list. */
+  private static sum(samples: readonly AnomalySample[]): number {
+    return samples.reduce((sum, s) => sum + s.value, 0);
+  }
+
+  /** Collapses a window of samples per the rule's aggregate (defaults to mean). */
+  private static aggregate(samples: readonly AnomalySample[], aggregate: AnomalyRule['aggregate']): number {
+    return aggregate === 'sum' ? AnomalyModel.sum(samples) : AnomalyModel.mean(samples);
+  }
+
   /**
    * Evaluates every rule against the recorded samples and returns the alerts
    * that fired. Alerts are also pushed to every subscribed sink.
@@ -168,11 +182,11 @@ export class AnomalyModel {
       const recent = this.recent(rule.metric, now);
       if (recent.length < rule.minSamples) continue;
 
-      const recentMean = AnomalyModel.mean(recent);
-      const baselineMean = AnomalyModel.mean(this.baseline(rule.metric, now));
+      const recentMean = AnomalyModel.aggregate(recent, rule.aggregate);
+      const baselineMean = AnomalyModel.aggregate(this.baseline(rule.metric, now), rule.aggregate);
       const threshold = Math.max(rule.minValue, baselineMean * rule.multiplier);
 
-      if (recentMean <= threshold) continue;
+      if (recentMean < threshold) continue;
 
       const alert: AnomalyAlert = {
         kind: rule.kind,
@@ -181,7 +195,7 @@ export class AnomalyModel {
         value: Math.round(recentMean * 1000) / 1000,
         baseline: Math.round(baselineMean * 1000) / 1000,
         threshold: Math.round(threshold * 1000) / 1000,
-        message: `${rule.metric} averaged ${recentMean.toFixed(2)} over the last ${recent.length} samples (baseline ${baselineMean.toFixed(2)}, threshold ${threshold.toFixed(2)})`,
+        message: `${rule.metric} ${rule.aggregate === 'sum' ? 'summed' : 'averaged'} ${recentMean.toFixed(2)} over the last ${recent.length} samples (baseline ${baselineMean.toFixed(2)}, threshold ${threshold.toFixed(2)})`,
         at: now,
       };
       alerts.push(alert);

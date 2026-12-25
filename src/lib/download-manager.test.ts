@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DownloadManager,
   type DownloadTask,
-  type DownloadStatus,
 } from './download-manager';
 
 describe('DownloadManager', () => {

@@ -1,58 +1,32 @@
 "use client";
 
-import { useState } from "react";
-
 export interface SearchFilterValues {
-  category: string;
-  status: string;
-  dateFrom: string;
-  dateTo: string;
+  category?: string;
+  status?: string;
+  date?: string;
 }
 
-export const EMPTY_SEARCH_FILTERS: SearchFilterValues = {
-  category: "",
-  status: "",
-  dateFrom: "",
-  dateTo: "",
-};
+export const EMPTY_SEARCH_FILTERS: SearchFilterValues = {};
 
 export interface SearchFiltersProps {
-  values: SearchFilterValues;
+  filters: SearchFilterValues;
   categories?: string[];
   statuses?: string[];
-  onChange: (values: SearchFilterValues) => void;
+  onChange: (patch: Partial<SearchFilterValues>) => void;
   onClear?: () => void;
 }
 
-const DEFAULT_CATEGORIES = ["All", "News", "Docs", "Blog", "Guide"];
-const DEFAULT_STATUSES = ["All", "Published", "Draft", "Archived"];
+const DEFAULT_CATEGORIES = ["all", "news", "docs", "blog", "guide"];
+const DEFAULT_STATUSES = ["all", "active", "draft", "archived"];
 
-export default function SearchFilters({
-  values,
+export function SearchFilters({
+  filters,
   categories = DEFAULT_CATEGORIES,
   statuses = DEFAULT_STATUSES,
   onChange,
   onClear,
 }: SearchFiltersProps) {
-  const [local, setLocal] = useState<SearchFilterValues>(values);
-
-  const update = (patch: Partial<SearchFilterValues>) => {
-    const next = { ...local, ...patch };
-    setLocal(next);
-    onChange(next);
-  };
-
-  const hasActiveFilters =
-    Boolean(local.category) ||
-    Boolean(local.status) ||
-    Boolean(local.dateFrom) ||
-    Boolean(local.dateTo);
-
-  const handleClear = () => {
-    setLocal(EMPTY_SEARCH_FILTERS);
-    onChange(EMPTY_SEARCH_FILTERS);
-    onClear?.();
-  };
+  const hasActiveFilters = Boolean(filters.category) || Boolean(filters.status) || Boolean(filters.date);
 
   return (
     <div className="search-filters" role="group" aria-label="Search filters">
@@ -60,9 +34,9 @@ export default function SearchFilters({
         <label htmlFor="filter-category">Category</label>
         <select
           id="filter-category"
-          value={local.category}
+          value={filters.category ?? ""}
           onChange={(e) =>
-            update({ category: e.target.value === "All" ? "" : e.target.value })
+            onChange({ category: e.target.value === "all" ? "" : e.target.value })
           }
         >
           {categories.map((category) => (
@@ -77,9 +51,9 @@ export default function SearchFilters({
         <label htmlFor="filter-status">Status</label>
         <select
           id="filter-status"
-          value={local.status}
+          value={filters.status ?? ""}
           onChange={(e) =>
-            update({ status: e.target.value === "All" ? "" : e.target.value })
+            onChange({ status: e.target.value === "all" ? "" : e.target.value })
           }
         >
           {statuses.map((status) => (
@@ -91,29 +65,19 @@ export default function SearchFilters({
       </div>
 
       <div className="search-filters__field">
-        <label htmlFor="filter-date-from">From</label>
+        <label htmlFor="filter-date">Date</label>
         <input
-          id="filter-date-from"
+          id="filter-date"
           type="date"
-          value={local.dateFrom}
-          onChange={(e) => update({ dateFrom: e.target.value })}
-        />
-      </div>
-
-      <div className="search-filters__field">
-        <label htmlFor="filter-date-to">To</label>
-        <input
-          id="filter-date-to"
-          type="date"
-          value={local.dateTo}
-          onChange={(e) => update({ dateTo: e.target.value })}
+          value={filters.date ?? ""}
+          onChange={(e) => onChange({ date: e.target.value })}
         />
       </div>
 
       <button
         type="button"
         className="search-filters__clear"
-        onClick={handleClear}
+        onClick={onClear}
         disabled={!hasActiveFilters}
       >
         Clear filters
@@ -121,3 +85,5 @@ export default function SearchFilters({
     </div>
   );
 }
+
+export default SearchFilters;

@@ -10,7 +10,7 @@ describe('TimePicker', () => {
   });
 
   it('selects hour and minute and calls onChange', () => {
-    const onChange = jest.fn();
+    const onChange = vi.fn();
     render(<TimePicker onChange={onChange} />);
     fireEvent.change(screen.getByLabelText('Hour'), { target: { value: '14' } });
     fireEvent.change(screen.getByLabelText('Minute'), { target: { value: '30' } });

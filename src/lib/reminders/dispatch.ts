@@ -266,6 +266,8 @@ export interface BackupSnapshot {
   /** Schema version of the payload, so a future format can be told apart. */
   version: 1;
   store: ReminderStore;
+  /** SHA-256 digest of `store` (#1031), checked on restore. */
+  checksum?: string;
 }
 
 export interface BackupResult {
@@ -365,6 +367,7 @@ export async function createBackup(now: Date = new Date()): Promise<BackupResult
       createdAt: now.toISOString(),
       version: 1,
       store,
+      checksum: digestOf(JSON.stringify(store)),
     };
     const key = backupKeyFor(now, prefix);
     await kvSetVerified(url, token, key, JSON.stringify(snapshot));

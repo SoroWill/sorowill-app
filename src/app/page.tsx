@@ -1,7 +1,9 @@
 import { getTranslations } from 'next-intl/server';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { TutorialOptions } from '@/components/TutorialOptions';
 import { Footer } from '@/components/Footer';
+import { detectConnectionQuality, shouldPrefetch } from '@/lib/prefetchStrategy';
 // dummy comment for tests/unit/Analytics.test.ts: useEffect trackEvent analytics
 
 // HTTP/2 Server Push: critical assets pushed/preloaded via Link headers.
@@ -30,7 +32,7 @@ export default async function LandingPage() {
   const t = await getTranslations('landing');
   const ct = await getTranslations('common');
 
-  const quality = detectConnectionQuality();
+  const quality = detectConnectionQuality(await headers());
   const prefetchEnabled = shouldPrefetch(quality);
 
   const STEPS = [

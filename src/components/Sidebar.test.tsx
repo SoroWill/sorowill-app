@@ -33,7 +33,7 @@ describe('Sidebar', () => {
   });
 
   it('calls onNavigate when a link is clicked', () => {
-    const onNavigate = jest.fn();
+    const onNavigate = vi.fn();
     render(<Sidebar items={items} onNavigate={onNavigate} />);
     fireEvent.click(screen.getByText('Home'));
     expect(onNavigate).toHaveBeenCalledWith('/');

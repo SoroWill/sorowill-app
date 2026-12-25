@@ -129,17 +129,8 @@ describe('reportTrends', () => {
   });
 
   it('returns "down" when entries are unsorted and latter half has fewer', () => {
-    // 4 entries: mid=2, first=[0,1] (2 items), second=[2,3] (2 items) → stable for even
     // For "down" we need first > second, only possible with an odd total where mid floors
-    // first=[0,1,2] (3), second=[3] (1) → down
-    const entries: SearchAnalyticsEntry[] = [
-      { query: 'a', timestamp: 4, resultCount: 1 }, // will be sorted to position 3
-      { query: 'b', timestamp: 1, resultCount: 1 },
-      { query: 'c', timestamp: 2, resultCount: 1 },
-      { query: 'd', timestamp: 3, resultCount: 1 },
-    ];
-    // After sort: ts=[1,2,3,4], mid=2, first=[1,2], second=[3,4] → 2 vs 2 → stable
-    // For down: need odd entries where second half is smaller
+    // first=[0,1,2] (3), second=[3] (1) → down; need odd entries where second half is smaller
     const oddEntries: SearchAnalyticsEntry[] = [
       { query: 'x', timestamp: 1, resultCount: 1 },
       { query: 'y', timestamp: 2, resultCount: 1 },

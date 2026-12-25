@@ -11,7 +11,7 @@ describe('Calendar', () => {
   });
 
   it('selects a date when clicked', () => {
-    const onSelectDate = jest.fn();
+    const onSelectDate = vi.fn();
     render(<Calendar initialMonth="2024-06-15" onSelectDate={onSelectDate} />);
     fireEvent.click(screen.getByLabelText('2024-06-15'));
     expect(onSelectDate).toHaveBeenCalledWith('2024-06-15');

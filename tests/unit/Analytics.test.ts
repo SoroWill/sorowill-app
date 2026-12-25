@@ -75,7 +75,8 @@ describe('Analytics/Observability Integration (#42)', () => {
     const layoutPath = path.join(process.cwd(), 'src/app/layout.tsx');
     const content = fs.readFileSync(layoutPath, 'utf-8');
 
-    expect(content).not.toMatch(/email|password|private|secret|key|credential/i);
+    // Word-boundary matches only, so the JSX `key` list prop isn't a false positive.
+    expect(content).not.toMatch(/\bemail\b|password|private|secret|\bapi[-_]?key\b|credential/i);
   });
 
   it('verifies analytics library is installed', () => {

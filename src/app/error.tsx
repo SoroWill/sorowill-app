@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { runRecoveryProcedure } from '@/lib/appRecovery';
+import { runRecoveryProcedure, type RecoveryReport } from '@/lib/appRecovery';
 import { formatError } from '@/lib/errors';
 
 const SUPPORT_URL = 'https://github.com/SoroWill/sorowill-app/issues';
@@ -33,6 +33,13 @@ export function RouteErrorBoundary({
   title?: string;
 }) {
   const reference = errorReference(error);
+  const [recovery, setRecovery] = useState<RecoveryReport | null>(null);
+
+  const handleRepair = () => {
+    const report = runRecoveryProcedure();
+    setRecovery(report);
+    if (report.ok) reset();
+  };
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 text-will-light">
@@ -60,6 +67,20 @@ export function RouteErrorBoundary({
         >
           Try again
         </button>
+        <button
+          type="button"
+          onClick={handleRepair}
+          className="mt-2 ml-2 rounded-full border border-red-400/20 px-4 py-2 text-sm text-red-300/80 transition hover:border-red-400/50"
+        >
+          Repair app state
+        </button>
+        {recovery && (
+          <p className="mt-2 text-xs text-will-light/60">
+            {recovery.ok
+              ? `Repaired ${recovery.restoredKeys.length} item(s). Retrying…`
+              : recovery.error ?? 'Repair could not fix this.'}
+          </p>
+        )}
         <p className="mt-4 text-xs text-will-light/60">
           Still stuck? Read the{' '}
           <Link href="/faq" className="underline hover:text-will-light">

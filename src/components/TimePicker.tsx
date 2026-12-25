@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
 
+export type TimeFormat = '12' | '24';
+
+export interface TimeValue {
+  hour: number;
+  minute: number;
+}
+
 export interface TimePickerProps {
   value?: string;
   onChange?: (value: string) => void;
-  format?: '12' | '24';
+  format?: TimeFormat;
   label?: string;
   disabled?: boolean;
 }
@@ -21,7 +28,7 @@ export function isValidTime(hour: number, minute: number): boolean {
   );
 }
 
-export function formatTime(hour: number, minute: number, format: '12' | '24'): string {
+export function formatTime(hour: number, minute: number, format: TimeFormat): string {
   if (format === '24') {
     return `${pad(hour)}:${pad(minute)}`;
   }
@@ -112,21 +119,19 @@ export const TimePicker: React.FC<TimePickerProps> = ({
       <label>{label}</label>
       <div className="time-picker-inputs">
         <input
-          type="number"
+          type="text"
+          inputMode="numeric"
           aria-label="Hour"
           value={pad(displayHour)}
-          min={format === '12' ? 1 : 0}
-          max={format === '12' ? 12 : 23}
           onChange={handleHourChange}
           disabled={disabled}
         />
         <span>:</span>
         <input
-          type="number"
+          type="text"
+          inputMode="numeric"
           aria-label="Minute"
           value={pad(minute)}
-          min={0}
-          max={59}
           onChange={handleMinuteChange}
           disabled={disabled}
         />

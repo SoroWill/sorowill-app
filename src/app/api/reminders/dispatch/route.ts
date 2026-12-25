@@ -180,6 +180,11 @@ interface DedupEntry {
 
 const dedupCache = new Map<string, DedupEntry>();
 
+/** Test-only escape hatch: clears in-flight/cached dedup entries. */
+export function resetDedupCache(): void {
+  dedupCache.clear();
+}
+
 /**
  * Deduplicate identical requests within a timing window.
  *
@@ -255,15 +260,14 @@ function constantTimeEqual(a: string, b: string): boolean {
  * chunk is written, the error is surfaced as a final `error` chunk so the
  * client can recover without a broken connection.
  */
-function streamDispatchResult(result: {
-  sent: number;
-  skipped: number;
-  errors: string[];
-}): Response {
+function streamDispatchResult(
+  execute: () => Promise<{ sent: number; skipped: number; errors: string[] }>,
+): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+    async start(controller) {
       try {
+        const result = await execute();
         controller.enqueue(
           encoder.encode(
             `${JSON.stringify({ sent: result.sent, skipped: result.skipped })}\n`,
@@ -292,6 +296,23 @@ function streamDispatchResult(result: {
   });
 }
 
+async function dispatchAndRespond(request: Request): Promise<Response> {
+  const dedupKey = `${request.method}:${new URL(request.url).pathname}`;
+  const run = () => dedupeRequest(dedupKey, () => dispatchDueReminders());
+
+  // Stream by default (so a cron caller gets incremental, crash-recoverable
+  // output without needing to opt in); only skip it when the caller
+  // explicitly asks for plain JSON and nothing else.
+  const accept = request.headers.get('accept') ?? '';
+  const wantsStream = !(accept.includes('application/json') && !accept.includes('application/x-ndjson'));
+
+  if (wantsStream) {
+    return streamDispatchResult(run);
+  }
+
+  return NextResponse.json(await run());
+}
+
 async function handleDispatch(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
@@ -310,23 +331,37 @@ async function handleDispatch(request: Request) {
     return apiError('UNAUTHORIZED', 'Unauthorized', 401);
   }
 
-  const dedupKey = `${request.method}:${new URL(request.url).pathname}`;
-  const result = await dedupeRequest(dedupKey, () => dispatchDueReminders());
-
-  const wantsStream = (request.headers.get('accept') ?? '').includes(
-    'application/x-ndjson',
-  );
-
-  if (wantsStream) {
-    return streamDispatchResult(result);
-  }
-
-  return NextResponse.json(result);
+  return dispatchAndRespond(request);
 }
 
 async function handleGET(request: Request) {
   const expectedToken = process.env.CRON_SECRET;
 
-  // Fail closed: if CRON_SECRET is not 
+  // Fail closed: if CRON_SECRET is not configured, reject the request rather
+  // than skipping the auth check and exposing the endpoint publicly.
+  if (!expectedToken) {
+    return apiError(
+      'INTERNAL_ERROR',
+      'Server misconfigured: CRON_SECRET is not set',
+      500,
+    );
+  }
 
-/* … truncated 905 chars — edit only what you need near the top … */
+  warnIfSecretTooShort(expectedToken);
+
+  const authHeader = request.headers.get('authorization') ?? '';
+  const expectedHeader = `Bearer ${expectedToken}`;
+
+  if (!constantTimeEqual(authHeader, expectedHeader)) {
+    return apiError('UNAUTHORIZED', 'Unauthorized', 401);
+  }
+
+  return dispatchAndRespond(request);
+}
+
+async function handlePOST(request: Request) {
+  return handleDispatch(request);
+}
+
+export const GET = withCorrelationId(handleGET);
+export const POST = withCorrelationId(handlePOST);

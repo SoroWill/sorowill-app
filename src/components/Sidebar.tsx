@@ -8,7 +8,7 @@ export interface SidebarItem {
 
 export interface SidebarProps {
   items: SidebarItem[];
-  activePath?: string;
+  activeHref?: string;
   defaultCollapsed?: boolean;
   onNavigate?: (href: string) => void;
   className?: string;
@@ -16,7 +16,7 @@ export interface SidebarProps {
 
 export function Sidebar({
   items,
-  activePath = '',
+  activeHref = '',
   defaultCollapsed = false,
   onNavigate,
   className = '',
@@ -24,8 +24,8 @@ export function Sidebar({
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
   const isActive = (href: string) => {
-    if (!activePath) return false;
-    return activePath === href || activePath.startsWith(`${href}/`);
+    if (!activeHref) return false;
+    return activeHref === href || activeHref.startsWith(`${href}/`);
   };
 
   return (

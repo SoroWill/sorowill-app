@@ -6,6 +6,9 @@ export interface VirtualListProps<T> {
   height: number;
   overscan?: number;
   renderItem: (item: T, index: number) => React.ReactNode;
+  /** Stable key for each item; defaults to its index. */
+  getKey?: (item: T, index: number) => React.Key;
+  ariaLabel?: string;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -16,6 +19,8 @@ export function VirtualList<T>({
   height,
   overscan = 5,
   renderItem,
+  getKey,
+  ariaLabel,
   className,
   style,
 }: VirtualListProps<T>) {
@@ -52,13 +57,14 @@ export function VirtualList<T>({
       className={className}
       style={{ height, overflowY: 'auto', position: 'relative', ...style }}
       data-testid="virtual-list-container"
+      aria-label={ariaLabel}
     >
       <div style={{ height: totalHeight, position: 'relative' }}>
         {visibleItems.map((item, i) => {
           const index = startIndex + i;
           return (
             <div
-              key={index}
+              key={getKey ? getKey(item, index) : index}
               style={{
                 position: 'absolute',
                 top: index * itemHeight,

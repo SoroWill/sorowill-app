@@ -44,6 +44,7 @@ export const Accordion: React.FC<AccordionProps> = ({
             <button
               type="button"
               id={headerId}
+              data-testid={`accordion-button-${item.id}`}
               className="accordion-header"
               aria-expanded={isOpen}
               aria-controls={panelId}
@@ -54,14 +55,16 @@ export const Accordion: React.FC<AccordionProps> = ({
             </button>
             <div
               id={panelId}
+              data-testid={`accordion-panel-${item.id}`}
               role="region"
               aria-labelledby={headerId}
+              hidden={!isOpen}
               className={`accordion-panel${isOpen ? ' accordion-panel--open' : ''}`}
               style={{
                 overflow: 'hidden',
                 maxHeight: isOpen ? '1000px' : '0px',
                 opacity: isOpen ? 1 : 0,
-                transition: 'max-height 0.3s ease, opacity 0.3s ease',
+                transition: 'max-height 300ms ease, opacity 300ms ease',
               }}
             >
               {item.content}

@@ -57,6 +57,7 @@ export default function GlobalError({
             >
               Try again
             </button>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- global-error replaces the whole document (including RootLayout), so next/link's router context isn't available here. */}
             <a
               href="/"
               style={{

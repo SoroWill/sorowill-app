@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { Carousel, CarouselSlide } from './Carousel';
@@ -10,11 +11,11 @@ const slides: CarouselSlide[] = [
 
 describe('Carousel', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it('renders the first slide', () => {
@@ -48,11 +49,11 @@ describe('Carousel', () => {
     render(<Carousel slides={slides} autoPlay interval={1000} />);
     expect(screen.getByAltText('Slide A')).toBeInTheDocument();
     act(() => {
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
     });
     expect(screen.getByAltText('Slide B')).toBeInTheDocument();
     act(() => {
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
     });
     expect(screen.getByAltText('Slide C')).toBeInTheDocument();
   });

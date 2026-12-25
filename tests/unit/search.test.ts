@@ -30,8 +30,10 @@ const docs: SearchDocument[] = [
 
 describe('searchDocuments', () => {
   it('ranks documents by relevance', () => {
+    // BM25 length-normalizes: doc 3's shorter title+content concentrates the
+    // "trust" matches more densely than doc 1's, so it ranks first.
     const results = searchDocuments(docs, 'trust');
-    expect(results.map((r) => r.id)).toEqual(['1', '3']);
+    expect(results.map((r) => r.id)).toEqual(['3', '1']);
     expect(results[0].score).toBeGreaterThanOrEqual(results[1].score);
   });
 
@@ -49,11 +51,11 @@ describe('searchDocuments', () => {
       from: '2026-05-01T00:00:00.000Z',
       to: '2026-12-31T00:00:00.000Z',
     });
-    expect(results.map((r) => r.id)).toEqual(['1', '3']);
+    expect(results.map((r) => r.id)).toEqual(['3', '1']);
   });
 
   it('applies limit and offset pagination', () => {
     const results = searchDocuments(docs, 'trust', { limit: 1, offset: 1 });
-    expect(results.map((r) => r.id)).toEqual(['3']);
+    expect(results.map((r) => r.id)).toEqual(['1']);
   });
 });

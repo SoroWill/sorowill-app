@@ -77,7 +77,7 @@ export function createAppProxy<T extends object>(options: ProxyOptions<T>): AppP
     }
   };
 
-  const resolve = (context?: ProxyAccessContext): Promise<T> => {
+  const resolve = async (context?: ProxyAccessContext): Promise<T> => {
     assertAllowed(context);
     if (instance) return Promise.resolve(instance);
     if (!pending) {

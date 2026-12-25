@@ -1,51 +1,53 @@
 import { render } from '@testing-library/react';
 import RootLayout from './layout';
 
-jest.mock('next/font/google', () => ({
+vi.mock('next/font/google', () => ({
   Inter: () => ({ className: 'inter' }),
 }));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 
-jest.mock('@/components/providers', () => ({
+vi.mock('next/headers', () => ({
+  cookies: () => ({ get: () => undefined }),
+}));
+
+vi.mock('next-intl/server', () => ({
+  getLocale: () => 'en',
+  getMessages: () => ({}),
+}));
+
+vi.mock('@/components/providers', () => ({
   Providers: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-jest.mock('@/components/navigation', () => ({
+vi.mock('@/components/navigation', () => ({
   Navigation: () => <nav />,
 }));
 
 describe('RootLayout resource hints', () => {
-  it('renders DNS prefetch hints', () => {
-    const { container } = render(
-      <RootLayout>
-        <div>content</div>
-      </RootLayout>
-    );
+  async function renderLayout() {
+    const ui = await RootLayout({ children: <div>content</div> });
+    return render(ui);
+  }
+
+  it('renders DNS prefetch hints', async () => {
+    const { container } = await renderLayout();
 
     const dnsPrefetch = container.querySelectorAll('link[rel="dns-prefetch"]');
     expect(dnsPrefetch.length).toBeGreaterThan(0);
   });
 
-  it('renders preconnect hints', () => {
-    const { container } = render(
-      <RootLayout>
-        <div>content</div>
-      </RootLayout>
-    );
+  it('renders preconnect hints', async () => {
+    const { container } = await renderLayout();
 
     const preconnect = container.querySelectorAll('link[rel="preconnect"]');
     expect(preconnect.length).toBeGreaterThan(0);
   });
 
-  it('renders preload hints', () => {
-    const { container } = render(
-      <RootLayout>
-        <div>content</div>
-      </RootLayout>
-    );
+  it('renders preload hints', async () => {
+    const { container } = await renderLayout();
 
     const preload = container.querySelectorAll('link[rel="preload"]');
     expect(preload.length).toBeGreaterThan(0);

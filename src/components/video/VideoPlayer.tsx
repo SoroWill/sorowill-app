@@ -68,8 +68,8 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
   onError,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const hlsRef = useRef<any>(null);
-  const dashRef = useRef<any>(null);
+  const hlsRef = useRef<import('hls.js').default | null>(null);
+  const dashRef = useRef<import('dashjs').MediaPlayerClass | null>(null);
   const [activeSource, setActiveSource] = useState<VideoSource | undefined>(() =>
     selectInitialSource(sources)
   );
@@ -111,7 +111,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
           });
           hlsRef.current = hls;
 
-          hls.on(Hls.Events.ERROR, (_event: unknown, data: any) => {
+          hls.on(Hls.Events.ERROR, (_event: unknown, data: import('hls.js').ErrorData) => {
             if (data?.fatal) {
               handleError(new Error(`HLS playback error: ${data.type}`));
             }
@@ -143,7 +143,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
     const setupDash = async () => {
       try {
         const mod = await import('dashjs');
-        const dashjs = mod.default ?? mod;
+        const dashjs = (mod as { default?: typeof mod }).default ?? mod;
         if (cancelled) return;
 
         const player = dashjs.MediaPlayer().create();
@@ -157,7 +157,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
           },
         });
 
-        player.on('error', (event: any) => {
+        player.on('error', (event: { error?: { message?: string } }) => {
           handleError(new Error(`DASH playback error: ${event?.error?.message ?? 'unknown'}`));
         });
 
@@ -173,9 +173,9 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
     };
 
     if (isHlsSource(activeSource)) {
-      setupHls();
+      void setupHls();
     } else if (isDashSource(activeSource)) {
-      setupDash();
+      void setupDash();
     } else {
       setupNative();
     }
@@ -199,7 +199,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const handleBitrateChange = (targetBitrate: number) => {
     if (hlsRef.current) {
       const levels: AdaptiveLevel[] = (hlsRef.current.levels ?? []).map(
-        (level: any, index: number) => ({
+        (level: import('hls.js').Level, index: number) => ({
           index,
           bitrate: level.bitrate,
           width: level.width,

@@ -27,7 +27,7 @@ describe("DocumentViewer", () => {
   });
 
   it("adds annotations to the current document", () => {
-    const onAnnotationAdd = jest.fn();
+    const onAnnotationAdd = vi.fn();
     render(
       <DocumentViewer documents={documents} onAnnotationAdd={onAnnotationAdd} />
     );

@@ -147,7 +147,7 @@ export function weave<T extends (...args: never[]) => unknown>(
     return result;
   };
 
-  return wrapped as T;
+  return wrapped as unknown as T;
 }
 
 /** Convenience helper: defines an aspect, normalising a single advice into a list. */

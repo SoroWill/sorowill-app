@@ -1,4 +1,7 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 const pageLabels: Record<string, string> = {
   '/dashboard': 'Dashboard',
@@ -11,7 +14,9 @@ const pageLabels: Record<string, string> = {
   '/guardian/onboard': 'Guardian Setup',
 };
 
-export function Breadcrumbs({ pathname }: { pathname: string }) {
+export function Breadcrumbs({ pathname }: { pathname?: string } = {}) {
+  const detectedPathname = usePathname();
+  pathname = pathname ?? detectedPathname ?? '/';
   let label = pageLabels[pathname];
   let dashboardParent = pathname === '/will/new';
   if (/^\/will\/[^/]+$/.test(pathname) && !label) {
@@ -43,3 +48,5 @@ export function Breadcrumbs({ pathname }: { pathname: string }) {
     </nav>
   );
 }
+
+export default Breadcrumbs;

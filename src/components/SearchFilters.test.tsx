@@ -4,12 +4,12 @@ import { SearchFilters } from './SearchFilters';
 describe('SearchFilters', () => {
   const defaultProps = {
     filters: {},
-    onChange: jest.fn(),
-    onClear: jest.fn(),
+    onChange: vi.fn(),
+    onClear: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders filter controls', () => {

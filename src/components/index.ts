@@ -1,2 +1,2 @@
-export { TimePicker, isValidTime, formatTime } from "./time-picker";
-export type { TimePickerProps, TimeValue, TimeFormat } from "./time-picker";
+export { TimePicker, isValidTime, formatTime, parseTime } from "./TimePicker";
+export type { TimePickerProps, TimeValue, TimeFormat } from "./TimePicker";

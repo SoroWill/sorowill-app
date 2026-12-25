@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+export interface CarouselSlide {
+  src: string;
+  alt: string;
+}
+
 export interface CarouselProps {
-  images: string[];
-  alt?: string;
+  slides: CarouselSlide[];
   autoPlay?: boolean;
   interval?: number;
   className?: string;
 }
 
 export const Carousel: React.FC<CarouselProps> = ({
-  images,
-  alt = 'carousel image',
+  slides,
   autoPlay = false,
   interval = 3000,
   className,
@@ -20,44 +23,46 @@ export const Carousel: React.FC<CarouselProps> = ({
 
   const goTo = useCallback(
     (next: number) => {
-      if (images.length === 0) return;
-      setIndex(((next % images.length) + images.length) % images.length);
+      if (slides.length === 0) return;
+      setIndex(((next % slides.length) + slides.length) % slides.length);
     },
-    [images.length]
+    [slides.length]
   );
 
   const next = useCallback(() => goTo(index + 1), [goTo, index]);
   const prev = useCallback(() => goTo(index - 1), [goTo, index]);
 
   useEffect(() => {
-    if (!autoPlay || images.length <= 1) return;
+    if (!autoPlay || slides.length <= 1) return;
     timerRef.current = setInterval(() => {
-      setIndex((i) => (i + 1) % images.length);
+      setIndex((i) => (i + 1) % slides.length);
     }, interval);
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [autoPlay, interval, images.length]);
+  }, [autoPlay, interval, slides.length]);
 
-  if (images.length === 0) return null;
+  if (slides.length === 0) return null;
 
   return (
     <div className={className} data-testid="carousel">
       <div className="carousel-slide">
-        <img src={images[index]} alt={`${alt} ${index + 1}`} />
+        <img src={slides[index].src} alt={slides[index].alt} />
       </div>
-      <button type="button" aria-label="Previous" onClick={prev}>
+      <button type="button" aria-label="Previous slide" onClick={prev}>
         ‹
       </button>
-      <button type="button" aria-label="Next" onClick={next}>
+      <button type="button" aria-label="Next slide" onClick={next}>
         ›
       </button>
-      <div className="carousel-indicators">
-        {images.map((_, i) => (
+      <div className="carousel-indicators" role="tablist">
+        {slides.map((_, i) => (
           <button
             key={i}
             type="button"
+            role="tab"
             aria-label={`Go to slide ${i + 1}`}
+            aria-selected={i === index}
             aria-current={i === index}
             onClick={() => goTo(i)}
           />

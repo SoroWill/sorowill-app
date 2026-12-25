@@ -350,3 +350,29 @@ function repairStorage(storage: Record<string, string | null>): Record<string, s
 
   return next;
 }
+
+/**
+ * Repairs every persisted-state invariant violation in place and returns the
+ * resulting report. A no-op outside the browser.
+ */
+export function repairConsistency(snapshot: ConsistencySnapshot = readConsistencySnapshot()): ConsistencyReport {
+  const repaired = repairStorage(snapshot.storage);
+
+  if (typeof window !== 'undefined') {
+    try {
+      for (const [key, value] of Object.entries(repaired)) {
+        if (value === null) {
+          if (snapshot.storage[key] !== null && snapshot.storage[key] !== undefined) {
+            window.localStorage.removeItem(key);
+          }
+        } else if (value !== snapshot.storage[key]) {
+          window.localStorage.setItem(key, value);
+        }
+      }
+    } catch {
+      // Storage unavailable (private mode): nothing to persist.
+    }
+  }
+
+  return checkConsistency({ storage: repaired, cookies: snapshot.cookies });
+}

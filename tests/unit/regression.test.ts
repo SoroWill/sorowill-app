@@ -30,7 +30,7 @@ describe('regression analysis (#1054)', () => {
       { x: [1, 0], y: 4 },
       { x: [0, 1], y: 5 },
       { x: [1, 1], y: 9 },
-      { x: [2, 1], y: 14 },
+      { x: [2, 1], y: 13 },
     ];
     const model = fitLinearRegression(samples);
     expect(model.intercept).toBeCloseTo(0, 8);
@@ -77,7 +77,10 @@ describe('regression analysis (#1054)', () => {
         { x: [1], y: 2 },
       ]),
     ).toThrow(RegressionError);
-    const model = fitLinearRegression([{ x: [1], y: 1 }]);
+    const model = fitLinearRegression([
+      { x: [1], y: 1 },
+      { x: [2], y: 3 },
+    ]);
     expect(() => predict(model, [1, 2])).toThrow(RegressionError);
     expect(() => computeAccuracyMetrics([1], [1, 2])).toThrow(RegressionError);
   });

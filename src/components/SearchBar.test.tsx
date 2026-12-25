@@ -27,7 +27,7 @@ describe('SearchBar', () => {
   });
 
   it('calls onSelect when a suggestion is chosen', () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     render(<SearchBar suggestions={suggestions} onSelect={onSelect} />);
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'ban' } });

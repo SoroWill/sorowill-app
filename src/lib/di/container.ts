@@ -13,7 +13,10 @@
  * from their parent container while keeping their own scoped instances.
  */
 
-export type Token<T = unknown> = string | symbol | (new (...args: any[]) => T) | InjectionToken<T>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a constructor accepting any argument shape is the only sound way to type "any class".
+export type Constructor<T = unknown> = new (...args: any[]) => T;
+
+export type Token<T = unknown> = string | symbol | Constructor<T> | InjectionToken<T>;
 
 export interface InjectionToken<T> {
   readonly id: symbol;
@@ -52,12 +55,8 @@ function tokenName(token: Token): string {
   return token.description;
 }
 
-function isClassToken(token: Token): token is new (...args: any[]) => unknown {
-  return typeof token === 'function';
-}
-
 /** Reads constructor dependency tokens declared on a class. */
-function getInjectedTokens(target: new (...args: any[]) => unknown): Token[] {
+function getInjectedTokens(target: Constructor): Token[] {
   const inject = (target as { inject?: Token[] }).inject;
   return Array.isArray(inject) ? inject : [];
 }
@@ -97,7 +96,7 @@ export class Container {
    */
   registerClass<T>(
     token: Token<T>,
-    target: new (...args: any[]) => T,
+    target: Constructor<T>,
     scope: Scope = 'transient',
   ): this {
     this.registrations.set(token, {
@@ -113,7 +112,7 @@ export class Container {
   }
 
   /** Registers an already-constructed class token for autowiring. */
-  register<T>(target: new (...args: any[]) => T, scope: Scope = 'transient'): this {
+  register<T>(target: Constructor<T>, scope: Scope = 'transient'): this {
     return this.registerClass(target, target, scope);
   }
 
@@ -121,8 +120,8 @@ export class Container {
     return this.registrations.has(token) || (this.parent?.has(token) ?? false);
   }
 
-  private findRegistration(token: Token): Registration | undefined {
-    return this.registrations.get(token) ?? this.parent?.findRegistration(token);
+  private findRegistration<T>(token: Token<T>): Registration<T> | undefined {
+    return (this.registrations.get(token) as Registration<T> | undefined) ?? this.parent?.findRegistration(token);
   }
 
   resolve<T>(token: Token<T>): T {

@@ -83,7 +83,8 @@ const eventBuffers = new Map<string, SseEventRecord[]>();
 const eventSubscribers = new Map<string, Set<(record: SseEventRecord) => void>>();
 let nextEventId = 1;
 
-function recordEvent(willId: string, event: NotificationEvent, data: Record<string, unknown>): SseEventRecord {
+/** Records an event for SSE replay. Exported for producers (e.g. reminder dispatch) to call once wired up. */
+export function recordEvent(willId: string, event: NotificationEvent, data: Record<string, unknown>): SseEventRecord {
   const record: SseEventRecord = { id: nextEventId++, event, data };
   const buffer = eventBuffers.get(willId) ?? [];
   buffer.push(record);
@@ -147,7 +148,7 @@ function streamJsonChunks(chunks: unknown[]): Response {
   });
 }
 
-async function handlePOST(request: Request) {
+async function handleGET(request: Request) {
   const rate = checkRateLimit(
     `notifications:stream:${getClientIp(request)}`,
     IP_LIMIT,
@@ -262,6 +263,57 @@ async function handlePOST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const willId = typeof body.willId === 'string' ? body.willId.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+
+  if (!willId || !email) {
+    return NextResponse.json(
+      { ok: false, error: 'willId and email are required' },
+      { status: 400 },
+    );
+  }
+
+  if (!isValidEmail(email)) {
+    return NextResponse.json(
+      { ok: false, error: 'Invalid email address' },
+      { status: 400 },
+    );
+  }
+
+  if (!/^\d+$/.test(willId)) {
+    return NextResponse.json(
+      { ok: false, error: 'willId must be a non-negative integer' },
+      { status: 400 },
+    );
+  }
+
+  const events = parseEvents(body.events);
+  if (!events) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: `events must be an array containing one or more of: ${SUPPORTED_EVENTS.join(', ')}`,
+      },
+      { status: 400 },
+    );
+  }
+
+  // Confirm the will exists before storing a subscription.
+  try {
+    const will = await getSoroWillClient().getWill(willId);
+    if (!will) {
+      return NextResponse.json({ ok: false, error: 'Will not found' }, { status: 404 });
+    }
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Will not found' }, { status: 404 });
+  }
+
+  try {
     // Re-use the existing reminder subscription store; events is stored as
     // metadata for the notification dispatch layer to filter on.
     const result = await registerReminderSubscription({
@@ -295,5 +347,7 @@ async function handlePOST(request: Request) {
     const message = err instanceof Error ? err.message : 'Could not register notification subscription';
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
+}
 
-  const willId = t
+export const GET = withCorrelationId(handleGET);
+export const POST = withCorrelationId(handlePOST);

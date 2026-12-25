@@ -11,6 +11,7 @@
  */
 
 import { samplingRateFromEnv, shouldSample, summariseSample, type SampleSummary } from '@/lib/sampling';
+import { getAppCacheStats, type CachePolicyName, type CacheStats } from '@/lib/appCache';
 
 export type MetricEventName =
   | 'wallet_connect'
@@ -51,6 +52,7 @@ export interface MetricsSnapshot {
   performance: { routes: RoutePerformance[]; totalRequests: number; errorRate: number };
   errors: { recent: ErrorSample[]; total: number };
   sampling: { rate: number; performance: SampleSummary; errors: SampleSummary };
+  cache: Record<CachePolicyName, CacheStats>;
 }
 
 const MAX_PERFORMANCE_SAMPLES = 1000;
@@ -163,6 +165,11 @@ export function getMetricsSnapshot(): MetricsSnapshot {
     errors: {
       recent: [...errorSamples].reverse(),
       total: totalErrors,
+    },
+    sampling: {
+      rate: PERFORMANCE_SAMPLING_RATE,
+      performance: summariseSample(performanceSeen, performanceSampled, PERFORMANCE_SAMPLING_RATE),
+      errors: summariseSample(errorsSeen, errorsSampled, ERROR_SAMPLING_RATE),
     },
     cache: getAppCacheStats(),
   };

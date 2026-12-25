@@ -1,4 +1,4 @@
-import { searchVectors, type VectorRecord } from "./vectorSearch.ts";
+import { searchVectors, type VectorRecord } from "./vectorSearch";
 
 export function embedTextDeterministic(text: string): number[] {
   const tokens = text.toLowerCase().split(/\W+/).filter(Boolean);

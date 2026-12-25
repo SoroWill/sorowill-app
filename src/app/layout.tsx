@@ -29,6 +29,14 @@ const branding = getBranding();
 // parser discovers them, reducing time-to-first-paint on supporting servers.
 const CRITICAL_ASSETS = ['/theme-init.js', '/icon.svg'] as const;
 
+// Resource hints (issue #939): DNS prefetch and preconnect for the origins
+// the app needs on first paint.
+const RESOURCE_HINT_ORIGINS = [
+  new URL(branding.siteUrl).origin,
+  'https://fonts.googleapis.com',
+  'https://fonts.gstatic.com',
+];
+
 export const metadata: Metadata = {
   metadataBase: new URL(branding.siteUrl),
   title: branding.name,
@@ -120,6 +128,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={dir} data-theme={theme} suppressHydrationWarning>
       <head>
+        {/* Resource hints (issue #939): DNS prefetch and preconnect. */}
+        {RESOURCE_HINT_ORIGINS.map((origin) => (
+          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
+        {RESOURCE_HINT_ORIGINS.map((origin) => (
+          <link key={`preconnect-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
         {/* HTTP/2 Server Push resource hints for critical assets (issue #948). */}
         {CRITICAL_ASSETS.map((href) => (
           <link
@@ -138,7 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </Script>
       </head>
       <body className="min-h-screen bg-will-dark text-will-light antialiased">
-        <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider locale={locale} messages={messages}>
           <ClientLayout>
             <Breadcrumbs />
             {children}
